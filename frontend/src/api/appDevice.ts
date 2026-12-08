@@ -146,9 +146,53 @@ async function fetchScreenshot(udid: string): Promise<string | null> {
   }
 }
 
+/** APK 安装任务状态 */
+export type ApkInstallStatus = 'queued' | 'running' | 'success' | 'failed'
+
+export interface ApkInstallJob {
+  id: number
+  udid: string
+  serial: string
+  device_model?: string | null
+  file_name: string
+  file_size: number
+  status: ApkInstallStatus
+  message?: string | null
+  created_at?: string
+  started_at?: string | null
+  finished_at?: string | null
+}
 // ==================== API ====================
 
 export const appDeviceApi = {
+  /** 当前用户最近的 APK 安装任务（切换页面后用于恢复状态） */
+  async listApkInstalls(limit = 20): Promise<ApkInstallJob[]> {
+    const res = (await request.get(`/app/apk-installs?limit=${limit}`)) as any
+    return res?.data?.items ?? res?.items ?? []
+  },
+
+  /** 上传 APK 并创建安装任务（安装由 app_tasks Worker 执行） */
+  async createApkInstall(
+    udid: string,
+    file: File,
+    onProgress?: (percent: number) => void,
+  ): Promise<ApkInstallJob> {
+    const form = new FormData()
+    form.append('file', file)
+    const res = (await request.post(
+      `/app/devices/${encodeURIComponent(udid)}/apk-installs`,
+      form,
+      {
+        timeout: 0,
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (event) => {
+          if (!onProgress || !event.total) return
+          onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+        },
+      },
+    )) as any
+    return res.data
+  },
   /** 执行机列表（online/stale/offline 后端按心跳现算） */
   async listAgents(): Promise<AppAgent[]> {
     // 后端返回分页体 {code,message,data:{items,total,...}}；拦截器透传整个响应。

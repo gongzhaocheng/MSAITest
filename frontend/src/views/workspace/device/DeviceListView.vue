@@ -24,6 +24,7 @@ import AppEmpty from '@/components/common/AppEmpty.vue'
 import AppSectionCard from '@/components/common/AppSectionCard.vue'
 import PhoneThumb from './PhoneThumb.vue'
 import DeviceControlDialog from './DeviceControlDialog.vue'
+import ApkInstallPanel from './ApkInstallPanel.vue'
 
 const userStore = useUserStore()
 
@@ -327,6 +328,9 @@ function exportCsv() {
         </el-radio-button>
       </el-radio-group>
     </div>
+
+    <!-- APK 拖拽安装入口：任务状态由 Pinia + 后端任务表跨页面保留 -->
+    <ApkInstallPanel v-if="canControl" :devices="devices" />
 
     <!-- 统计卡片 -->
     <div class="stat-row">

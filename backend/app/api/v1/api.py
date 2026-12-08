@@ -34,6 +34,7 @@ from app.api.v1.endpoints.users import user
 from app.api.v1.endpoints.users import llm_config as user_llm_config
 from app.api.v1.endpoints.ai import ai_tasks as unified_ai_tasks
 from app.api.v1.endpoints.app_device import agents as app_agents
+from app.api.v1.endpoints.app_device import apk_installs as app_apk_installs
 from app.api.v1.endpoints.app_device import automation as app_automation
 from app.api.v1.endpoints.app_device import devices as app_devices
 from app.api.v1.endpoints.app_test import executions as app_executions
@@ -140,6 +141,9 @@ api_router.include_router(
 )
 api_router.include_router(
     app_devices.router, prefix="/app/devices", tags=["APP自动化 - 设备"]
+)
+api_router.include_router(
+    app_apk_installs.router, prefix="/app", tags=["APP自动化 - APK 安装"]
 )
 api_router.include_router(
     app_automation.router, prefix="/app/devices", tags=["APP自动化 - 录制操作台"]

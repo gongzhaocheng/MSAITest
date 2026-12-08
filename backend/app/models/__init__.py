@@ -24,6 +24,7 @@ from app.models.bug import (
 )
 from app.models.app_device import (
     AppAgent,
+    AppApkInstall,
     AppControlKind,
     AppControlSession,
     AppDevice,
@@ -170,6 +171,7 @@ __all__ = [
     "Message",
     "MessageRole",
     "AppAgent",
+    "AppApkInstall",
     "AppDevice",
     "AppDeviceSource",
     "AppDeviceConnection",

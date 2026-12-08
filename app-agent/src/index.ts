@@ -88,7 +88,7 @@ async function main(): Promise<void> {
       scrcpy.hasSessionForSerial(udid) ||
       manualRecord.hasSessionForSerial(udid),
   );
-  const dispatch = buildRpcDispatcher({ scrcpy, automation, manualRecord });
+  const dispatch = buildRpcDispatcher({ adbPath: cfg.adbPath, scrcpy, automation, manualRecord });
 
   const tunnel = new Tunnel(cfg, {
     // adb + hdc 两路 watcher 的合并快照（心跳/对账共用）

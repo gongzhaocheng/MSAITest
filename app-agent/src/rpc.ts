@@ -12,6 +12,8 @@
 
 import fs from 'node:fs';
 
+import { installApk } from './apk.js';
+
 import { pressHome, type AppModelConfig } from './automation.js';
 import { AutomationBusyError, type AutomationManager } from './automation_manager.js';
 import type { RpcErrorCode } from './frames.js';
@@ -39,6 +41,7 @@ export class RpcError extends Error {
 type RpcHandler = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
 
 export interface RpcDeps {
+  adbPath: string;
   scrcpy: ScrcpyManager;
   automation: AutomationManager;
   manualRecord: ManualRecordManager;
@@ -86,6 +89,23 @@ function requireModelConfig(params: Record<string, unknown>): AppModelConfig {
 function buildHandlers(deps: RpcDeps): Record<string, RpcHandler> {
   return {
     ping: async () => ({ pong: true }),
+
+    install_apk: async (params) => {
+      const serial = requireStringParam(params, 'serial');
+      const url = requireStringParam(params, 'url');
+      const fileName = requireStringParam(params, 'file_name');
+      if (deps.automation.platformOf(serial) !== 'android') {
+        throw new RpcError('internal', '仅 Android 设备支持 APK 安装');
+      }
+      const fileSize =
+        typeof params.file_size === 'number' && params.file_size > 0
+          ? Math.floor(params.file_size)
+          : undefined;
+      return installApk(
+        { serial, url, fileName, fileSize },
+        { adbPath: deps.adbPath },
+      );
+    },
 
     // 投屏数据面（契约 §3.1）：一次一台 gate + data-WS 出站 + video 推流 / control 回写
     start_scrcpy: async (params) => {

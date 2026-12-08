@@ -22,7 +22,7 @@ router = APIRouter()
 
 # timeout_ms 上限：调用方自己声明超时，网关只挡明显异常值。
 # 上限须容纳自动化长 RPC（run_app_step 单句 aiAct 可多轮规划，S2 实测 136s）
-MAX_RPC_TIMEOUT_MS = 300_000
+MAX_RPC_TIMEOUT_MS = 1_800_000
 
 
 class InternalRpcIn(BaseModel):

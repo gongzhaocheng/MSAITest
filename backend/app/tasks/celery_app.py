@@ -58,7 +58,6 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.ai.dispatch_scheduled_jobs",
         "schedule": settings.SCHEDULED_JOB_DISPATCH_INTERVAL_S,
     },
-}
 celery_app.autodiscover_tasks(["app.tasks"])
 from celery.signals import worker_process_init
 
@@ -81,6 +80,7 @@ import app.models
 import app.tasks.ai_task
 import app.tasks.ai_maintenance
 import app.tasks.scheduler
+import app.tasks.app_device
 import app.ai_core.graphs
 
 

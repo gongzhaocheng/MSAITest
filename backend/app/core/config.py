@@ -136,6 +136,9 @@ class Settings(BaseSettings):
     GATEWAY_INTERNAL_KEY: str = "dev-gateway-internal-key"
     GATEWAY_INTERNAL_URL: str = "http://127.0.0.1:8889"
     APP_REPORT_DIR: str = "./data/app_reports"
+    APP_APK_DIR: str = "./data/app_apk_installs"
+    APP_APK_PUBLIC_BASE: str = "http://127.0.0.1:8888"
+    MAX_APK_SIZE_MB: int = 500
     APP_REPORT_PUBLIC_BASE: str = "http://127.0.0.1:8889"
     TIMEZONE: str = "Asia/Shanghai"
     DEBUG: bool = True

@@ -5,6 +5,7 @@ APP 自动化设备模块数据模型
 """
 
 from app.models.app_device.agent import AppAgent
+from app.models.app_device.apk_install import AppApkInstall
 from app.models.app_device.control_session import AppControlKind, AppControlSession
 from app.models.app_device.device import (
     AppDevice,
@@ -14,6 +15,7 @@ from app.models.app_device.device import (
 
 __all__ = [
     "AppAgent",
+    "AppApkInstall",
     "AppDevice",
     "AppDeviceSource",
     "AppDeviceConnection",
