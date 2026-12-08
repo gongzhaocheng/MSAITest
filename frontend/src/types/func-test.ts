@@ -210,6 +210,7 @@ export interface TestCaseCreatePayload {
   steps?: CaseStep[]
   expected_result?: string[]
   tags?: string[]
+  status?: CaseStatus
 }
 
 export interface TestCaseUpdatePayload

@@ -55,6 +55,7 @@ async def create_case(
         expected_result=body.expected_result,
         tags=body.tags,
         ui_automatable=body.ui_automatable,
+        status=body.status,
         created_by=current_user.id,
     )
     return success_response(data=TestCaseResponse.model_validate(case))

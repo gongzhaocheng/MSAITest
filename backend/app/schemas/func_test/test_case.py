@@ -1,7 +1,7 @@
 """功能测试用例 Schemas"""
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -31,6 +31,9 @@ class TestCaseCreate(BaseModel):
     tags: Optional[list[str]] = None
     ui_automatable: Optional[bool] = Field(
         default=None, description="是否适合 Web UI 自动化（true/false/null=未评估）"
+    )
+    status: Optional[Literal["draft", "pending_review", "reviewed", "deprecated"]] = Field(
+        default=None, description="初始状态（缺省 draft；Excel 导入可传 pending_review）"
     )
 
 

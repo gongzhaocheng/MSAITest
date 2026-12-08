@@ -29,6 +29,13 @@
           批量删除 ({{ selectedIds.size }})
         </el-button>
         <el-button
+          v-permission="'test_case:create'"
+          @click="importVisible = true"
+        >
+          <i class="i-solar-cloud-upload-bold btn-icon" />
+          导入 Excel
+        </el-button>
+        <el-button
           :disabled="selectedIds.size === 0"
           @click="handleExport"
         >
@@ -396,6 +403,66 @@
       </div>
     </AppSectionCard>
 
+    <!-- 导入 Excel 弹框 -->
+    <el-dialog
+      v-model="importVisible"
+      title="导入用例 Excel"
+      width="640px"
+      :close-on-click-modal="false"
+      @closed="resetImport"
+    >
+      <el-upload
+        drag
+        :auto-upload="false"
+        :limit="1"
+        accept=".xlsx,.xls"
+        :on-change="onImportFileChange"
+        :on-remove="onImportFileRemove"
+      >
+        <i class="i-solar-cloud-upload-bold import-upload-icon" />
+        <div class="el-upload__text">将 Excel 拖到此处，或 <em>点击选择文件</em></div>
+        <template #tip>
+          <div class="import-tip">
+            支持 .xlsx / .xls。自动识别表头（前 10 行内），可用列：用例编号、用例标题（或「测试内容」）、
+            所属模块、优先级、前置条件、测试步骤、预期结果。
+          </div>
+        </template>
+      </el-upload>
+
+      <div class="import-rules">
+        <p>· 同「用例编号」或同标题的已有用例会自动跳过，文件内重复行也会跳过；</p>
+        <p>· 标题超过 200 字会截断；「核对结果 / 实际证据 / 截图」等执行记录列不导入；</p>
+        <p>· 优先级支持 P0/P1/P2/P3、紧急/高/中/低，缺省为「中」；导入后默认为「待评审」。</p>
+        <p>· 导入的用例默认进入「待评审」，可在待评审列表批量评审。</p>
+      </div>
+
+      <el-checkbox v-model="autoCreateModules">自动创建不存在的模块</el-checkbox>
+
+      <div v-if="importResult" class="import-result">
+        <p>
+          导入完成：新增 <b>{{ importResult.created }}</b> 条，跳过
+          <b>{{ importResult.skipped }}</b> 条，失败
+          <b>{{ importResult.failed }}</b> 条，新建模块
+          <b>{{ importResult.modulesCreated }}</b> 个
+        </p>
+        <div v-if="importResult.warnings.length" class="import-warnings">
+          <p v-for="(w, i) in importResult.warnings" :key="i">{{ w }}</p>
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button @click="importVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="importing"
+          :disabled="!importRaw"
+          @click="startImport"
+        >
+          开始导入
+        </el-button>
+      </template>
+    </el-dialog>
+
     <!-- 评审弹框（单条 / 批量共用） -->
     <CaseReviewDialog
       v-model="reviewVisible"
@@ -411,10 +478,11 @@
 
 <script setup lang="ts">import { ref, reactive, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox, type UploadFile } from 'element-plus';
 import { AppPageHeader, AppStatCard, AppSectionCard, AppEmpty } from '@/components/common';
 import CaseReviewDialog from '@/components/func-test/CaseReviewDialog.vue';
 import { funcTestCaseApi, funcRequirementApi } from '@/api/funcTest';
+import { projectApi, type ProjectModule } from '@/api/projects';
 import { moduleStatsApi, type FuncCasesStats } from '@/api/module-stats';
 import type { FuncTestCase, FuncRequirement, CasePriority, CaseStatus, CaseSource, } from '@/types/func-test';
 import { formatDate } from '@/utils/format';
@@ -552,6 +620,263 @@ function handleResetFilter() {
     query.keyword = '';
     handleSearch();
 }
+
+// ---------- 导入 Excel（前端解析，复用创建用例接口） ----------
+const importVisible = ref(false);
+const importRaw = ref<File | null>(null);
+const importing = ref(false);
+const autoCreateModules = ref(true);
+const importResult = ref<{
+    created: number;
+    skipped: number;
+    failed: number;
+    modulesCreated: number;
+    warnings: string[];
+} | null>(null);
+
+function resetImport() {
+    importRaw.value = null;
+    importResult.value = null;
+    importing.value = false;
+}
+function onImportFileChange(file: UploadFile) {
+    importRaw.value = (file.raw as File) || null;
+    importResult.value = null;
+}
+function onImportFileRemove() {
+    importRaw.value = null;
+}
+const IMPORT_ALIASES: Record<string, string[]> = {
+    code: ['用例编号', '编号', '用例id', 'id'],
+    title: ['用例标题', '标题', '用例名称', '名称', '测试内容', '测试点', '用例描述'],
+    module: ['所属模块', '模块', '模块名称'],
+    priority: ['优先级', '优先级别'],
+    preconditions: ['前置条件', '预置条件', '前提条件'],
+    steps: ['测试步骤', '操作步骤', '步骤'],
+    expected: ['预期结果', '期望结果', '预期'],
+};
+function normHeader(value: unknown): string {
+    return String(value ?? '').replace(/\s+/g, '').toLowerCase();
+}
+function mapHeaderRow(row: unknown[]): Record<string, number> {
+    const map: Record<string, number> = {};
+    row.forEach((cell, idx) => {
+        const h = normHeader(cell);
+        if (!h)
+            return;
+        for (const [field, aliases] of Object.entries(IMPORT_ALIASES)) {
+            if (map[field] === undefined && aliases.includes(h))
+                map[field] = idx;
+        }
+    });
+    return map;
+}
+function splitLines(value: unknown): string[] {
+    return String(value ?? '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+}
+function stripStepNo(line: string): string {
+    return line.replace(/^\s*\d+\s*[.、)．:：]\s*/, '').trim();
+}
+function normPriority(raw: string): CasePriority {
+    const v = raw.trim().toLowerCase();
+    if (!v)
+        return 'medium';
+    if (/(p?0|urgent|紧急)/.test(v))
+        return 'urgent';
+    if (/(p?1|high|高)/.test(v))
+        return 'high';
+    if (/(p?3|low|低)/.test(v))
+        return 'low';
+    return 'medium';
+}
+function truncateTitle(title: string): string {
+    return title.length > 200 ? title.slice(0, 197) + '...' : title;
+}
+async function collectExistingKeys(): Promise<{ codes: Set<string>; titles: Set<string> }> {
+    const codes = new Set<string>();
+    const titles = new Set<string>();
+    let page = 1;
+    while (true) {
+        const res = await funcTestCaseApi.list(projectId.value, { page, page_size: 100 });
+        const items = res.data.items || [];
+        for (const item of items) {
+            if (item.code)
+                codes.add(item.code);
+            titles.add(normHeader(item.title));
+        }
+        if (!items.length || page * 100 >= res.data.total)
+            break;
+        page += 1;
+    }
+    return { codes, titles };
+}
+async function ensureImportModules(names: string[], autoCreate: boolean): Promise<{
+    map: Map<string, number>;
+    created: number;
+}> {
+    const map = new Map<string, number>();
+    const walk = (nodes: ProjectModule[]) => {
+        for (const n of nodes) {
+            map.set(normHeader(n.name), n.id);
+            if (n.children?.length)
+                walk(n.children);
+        }
+    };
+    const tree = await projectApi.getModuleTree(projectId.value);
+    walk((tree.data || []) as ProjectModule[]);
+    let created = 0;
+    for (const name of names) {
+        const key = normHeader(name);
+        if (!key || map.has(key) || !autoCreate)
+            continue;
+        try {
+            const res = await projectApi.createModule(projectId.value, { name });
+            map.set(key, res.data.id);
+            created += 1;
+        }
+        catch (err) {
+            console.error('创建模块失败', name, err);
+        }
+    }
+    return { map, created };
+}
+interface ImportRow {
+    title: string;
+    code?: string;
+    module?: string;
+    priority: CasePriority;
+    preconditions?: string;
+    steps?: { step_no: number; action: string; expected: string }[];
+    expected_result?: string[];
+}
+async function startImport() {
+    if (!importRaw.value || importing.value)
+        return;
+    importing.value = true;
+    try {
+        const XLSX = await import('xlsx');
+        const wb = XLSX.read(await importRaw.value.arrayBuffer(), { type: 'array' });
+        let rows: unknown[][] = [];
+        let colMap: Record<string, number> = {};
+        let headerRow = -1;
+        for (const name of wb.SheetNames) {
+            const sheet = wb.Sheets[name];
+            if (!sheet)
+                continue;
+            const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: '' });
+            for (let i = 0; i < Math.min(matrix.length, 10); i++) {
+                const m = mapHeaderRow(matrix[i] || []);
+                if (Object.keys(m).length >= 2) {
+                    headerRow = i;
+                    colMap = m;
+                    rows = matrix;
+                    break;
+                }
+            }
+            if (headerRow >= 0)
+                break;
+        }
+        const titleIdx = colMap.title;
+        if (headerRow < 0 || titleIdx === undefined) {
+            ElMessage.error('未识别到表头：请确保包含「用例标题 / 测试内容」等列');
+            return;
+        }
+        const dataRows = rows.slice(headerRow + 1);
+        if (dataRows.length > 500) {
+            ElMessage.error('单次最多导入 500 行，请拆分文件');
+            return;
+        }
+        const parsed: ImportRow[] = [];
+        const seenInFile = new Set<string>();
+        let invalid = 0;
+        for (const row of dataRows) {
+            const titleRaw = String(row[titleIdx] ?? '').replace(/\s+/g, ' ').trim();
+            if (!titleRaw || IMPORT_ALIASES.title.includes(normHeader(titleRaw))) {
+                invalid += 1;
+                continue;
+            }
+            const code = colMap.code !== undefined ? String(row[colMap.code] ?? '').trim() : '';
+            const dedupeKey = (code || titleRaw).toLowerCase();
+            if (seenInFile.has(dedupeKey)) {
+                invalid += 1;
+                continue;
+            }
+            seenInFile.add(dedupeKey);
+            const moduleName = colMap.module !== undefined ? String(row[colMap.module] ?? '').trim() : '';
+            const priority = normPriority(colMap.priority !== undefined ? String(row[colMap.priority] ?? '') : '');
+            const preconditions = colMap.preconditions !== undefined ? String(row[colMap.preconditions] ?? '').trim() : '';
+            const stepLines = colMap.steps !== undefined ? splitLines(row[colMap.steps]).map(stripStepNo) : [];
+            const expectedLines = colMap.expected !== undefined ? splitLines(row[colMap.expected]).map(stripStepNo) : [];
+            parsed.push({
+                title: truncateTitle(titleRaw),
+                code: code || undefined,
+                module: moduleName || undefined,
+                priority,
+                preconditions: preconditions || undefined,
+                steps: stepLines.length
+                    ? stepLines.map((action, i) => ({ step_no: i + 1, action, expected: '' }))
+                    : undefined,
+                expected_result: expectedLines.length ? expectedLines : undefined,
+            });
+        }
+        if (!parsed.length) {
+            ElMessage.warning('没有解析到有效的用例行');
+            return;
+        }
+        const existing = await collectExistingKeys();
+        const moduleNames = [...new Set(parsed.map((r) => r.module).filter((m): m is string => !!m))];
+        const { map: moduleMap, created: modulesCreated } = await ensureImportModules(moduleNames, autoCreateModules.value);
+        let created = 0;
+        let skipped = 0;
+        let failed = 0;
+        const warnings: string[] = [];
+        for (const item of parsed) {
+            const isDuplicate = item.code ? existing.codes.has(item.code) : existing.titles.has(normHeader(item.title));
+            if (isDuplicate) {
+                skipped += 1;
+                continue;
+            }
+            try {
+                await funcTestCaseApi.create(projectId.value, {
+                    title: item.title,
+                    code: item.code,
+                    module_id: item.module ? moduleMap.get(normHeader(item.module)) : undefined,
+                    priority: item.priority,
+                    preconditions: item.preconditions,
+                    steps: item.steps,
+                    expected_result: item.expected_result,
+                    status: 'pending_review',
+                });
+                created += 1;
+                if (item.code)
+                    existing.codes.add(item.code);
+                existing.titles.add(normHeader(item.title));
+            }
+            catch (err) {
+                failed += 1;
+                if (warnings.length < 5)
+                    warnings.push(`「${item.title.slice(0, 30)}」导入失败：${(err as Error)?.message || '未知错误'}`);
+            }
+        }
+        if (invalid)
+            warnings.push(`另有 ${invalid} 行因标题为空或文件内重复被忽略`);
+        importResult.value = { created, skipped, failed, modulesCreated, warnings };
+        ElMessage.success(`导入完成：新增 ${created} 条用例`);
+        loadData();
+        loadStats();
+    }
+    catch (err) {
+        console.error(err);
+        ElMessage.error(`导入失败：${(err as Error)?.message || '文件解析错误'}`);
+    }
+    finally {
+        importing.value = false;
+    }
+}
+
 // ---------- 初始化 ----------
 onMounted(async () => {
     const reqIdQuery = route.query.requirement_id;
@@ -1155,5 +1480,40 @@ function statusLabel(s: string): string {
     padding: 14px 0;
     font-size: var(--font-size-sm);
   }
+}
+
+/* 导入 Excel */
+.import-upload-icon {
+  font-size: 40px;
+  color: var(--brand-500);
+  margin-bottom: 8px;
+}
+.import-tip {
+  margin-top: 8px;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: 1.6;
+  text-align: left;
+}
+.import-rules {
+  margin: 12px 0 8px;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  line-height: 1.7;
+  p { margin: 0; }
+}
+.import-result {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-50);
+  font-size: var(--font-size-sm);
+  b { color: var(--brand-700); }
+}
+.import-warnings {
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  p { margin: 2px 0; }
 }
 </style>
