@@ -239,7 +239,7 @@ Agent 会连接 AppGateway、上报心跳并同步设备。进入 **设备管理
 | 测试套件 | 编排多条用例并批量执行 |
 | 执行记录 | 查看逐条结果、耗时和报告 |
 
-> 设备管理顶部提供 **APK 快捷安装**：可拖拽或点击选择 APK，任务由 `app_tasks` Worker 调 Agent 下载并执行 `adb install -r -t`。任务状态落库并轮询恢复，切换页面不会丢失安装状态；安装结束后清理临时 APK。`APP_APK_PUBLIC_BASE` 必须是 Agent 可访问的后端地址。
+> 设备管理顶部提供 **APK 快捷安装**：可拖拽或点击选择 APK，任务由 `app_tasks` Worker 调 Agent 下载并执行 `adb install -r -t`。任务状态落库并轮询恢复，切换页面不会丢失安装状态。Beat 每 10 分钟清理超时任务和孤儿 APK；默认排队超时 2 小时、执行超时 1 小时、孤儿文件保留 24 小时。`APP_APK_PUBLIC_BASE` 必须是 Agent 可访问的后端地址。
 
 > 设备被任务或控制会话占用时，其他会话需要等待或申请强制释放。生产环境建议通过 HTTPS/WSS 反向代理暴露 Gateway，并限制 Agent Token 的使用范围。
 

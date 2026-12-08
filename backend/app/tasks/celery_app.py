@@ -58,6 +58,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.ai.dispatch_scheduled_jobs",
         "schedule": settings.SCHEDULED_JOB_DISPATCH_INTERVAL_S,
     },
+    "cleanup-apk-installs": {
+        "task": "app.tasks.app_device.cleanup_apk_installs",
+        "schedule": settings.APK_INSTALL_CLEANUP_INTERVAL_S,
+    },
+}
 celery_app.autodiscover_tasks(["app.tasks"])
 from celery.signals import worker_process_init
 

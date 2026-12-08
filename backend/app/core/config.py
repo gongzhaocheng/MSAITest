@@ -139,6 +139,10 @@ class Settings(BaseSettings):
     APP_APK_DIR: str = "./data/app_apk_installs"
     APP_APK_PUBLIC_BASE: str = "http://127.0.0.1:8888"
     MAX_APK_SIZE_MB: int = 500
+    APK_INSTALL_QUEUED_TIMEOUT_S: int = 7200
+    APK_INSTALL_RUNNING_TIMEOUT_S: int = 3600
+    APK_INSTALL_FILE_TTL_S: int = 86400
+    APK_INSTALL_CLEANUP_INTERVAL_S: int = 600
     APP_REPORT_PUBLIC_BASE: str = "http://127.0.0.1:8889"
     TIMEZONE: str = "Asia/Shanghai"
     DEBUG: bool = True

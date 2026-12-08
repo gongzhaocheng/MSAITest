@@ -172,6 +172,8 @@ npm start
 - 任务状态包括：排队中、安装中、安装成功、安装失败。
 - 任务状态保存在后端，并通过 Pinia store 持续轮询；切换到其他页面再返回，安装状态不会丢失。
 - 文件安装结束后后端会清理临时 APK，历史任务状态保留。
+- Beat 每 10 分钟运行清理任务：排队超过 2 小时、执行超过 1 小时的任务会标记失败并删除文件；无对应任务的孤儿 APK 超过 24 小时会删除。
+- 清理阈值可通过 APK_INSTALL_QUEUED_TIMEOUT_S、APK_INSTALL_RUNNING_TIMEOUT_S、APK_INSTALL_FILE_TTL_S 和 APK_INSTALL_CLEANUP_INTERVAL_S 调整。
 - 出现“排队中”时，检查 `app_tasks` Worker 是否启动。
 - 远程部署时，`APP_APK_PUBLIC_BASE` 必须配置为 Agent 可访问的后端地址。
 
