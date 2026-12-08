@@ -239,6 +239,12 @@
         </el-menu-item>
       </el-sub-menu>
 
+      <!-- 使用文档 -->
+      <el-menu-item :index="manualMenuIndex">
+        <i class="i-solar-book-bookmark-bold-duotone sb-icon" />
+        <template #title>使用文档</template>
+      </el-menu-item>
+
       <!-- 缺陷管理 -->
       <el-menu-item
         v-if="userStore.hasPermission('bug:view')"
@@ -280,6 +286,9 @@ const basePath = computed(() => {
 })
 
 const activeMenu = computed(() => route.path)
+const manualMenuIndex = computed(
+  () => `/workspace/manual?from=${encodeURIComponent(route.fullPath)}`,
+)
 
 const toggleCollapse = () => {
   workspaceStore.toggleSidebar()

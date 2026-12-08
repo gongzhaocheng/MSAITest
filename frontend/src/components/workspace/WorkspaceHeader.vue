@@ -90,7 +90,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
 import { ElMessageBox } from 'element-plus'
@@ -99,6 +99,7 @@ import ChangePasswordDialog from '@/components/user/ChangePasswordDialog.vue'
 import logoSvg from '@/assets/brand/logo.svg'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const themeStore = useThemeStore()
 
@@ -118,7 +119,10 @@ function onSearch() {
 }
 
 function onHelp() {
-  window.open('/docs', '_blank')
+  router.push({
+    name: 'UserManual',
+    query: route.path.startsWith('/workspace/manual') ? undefined : { from: route.fullPath },
+  })
 }
 
 async function handleCommand(command: string) {

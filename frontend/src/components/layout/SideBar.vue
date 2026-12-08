@@ -80,12 +80,14 @@ const route = useRoute()
 const userStore = useUserStore()
 
 const activeMenu = computed(() => {
+  if (route.path.startsWith('/workspace/manual')) return '/workspace/manual'
   if (route.path.startsWith('/workspace/')) return route.path
   return ''
 })
 
 const allMenus: MenuItem[] = [
   { name: '我的项目',   path: '/workspace/projects',       icon: 'i-solar-folder-with-files-bold-duotone' },
+  { name: '使用文档',   path: '/workspace/manual',         icon: 'i-solar-book-bookmark-bold-duotone' },
   { name: '个人中心',   path: '/workspace/profile',        icon: 'i-solar-user-circle-bold-duotone' },
   { name: '大模型配置', path: '/workspace/llm-config',     icon: 'i-solar-cpu-bolt-bold-duotone' },
   { name: '用户管理',   path: '/workspace/users',          icon: 'i-solar-users-group-rounded-bold-duotone' },

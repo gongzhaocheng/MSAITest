@@ -85,6 +85,24 @@ const routes: RouteRecordRaw[] = [
                 } as RouteMeta,
             },
             {
+                path: 'manual',
+                name: 'UserManual',
+                component: () => import('@/views/workspace/ManualView.vue'),
+                meta: {
+                    title: '使用文档',
+                    icon: 'BookOpen',
+                } as RouteMeta,
+            },
+            {
+                path: 'manual/:chapterSlug',
+                name: 'UserManualChapter',
+                component: () => import('@/views/workspace/ManualView.vue'),
+                meta: {
+                    title: '使用文档',
+                    hidden: true,
+                } as RouteMeta,
+            },
+            {
                 path: 'profile',
                 name: 'Profile',
                 component: () => import('@/views/workspace/ProfileView.vue'),
