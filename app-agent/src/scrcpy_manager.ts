@@ -202,6 +202,7 @@ export class ScrcpyManager {
         adbPath: this.cfg.adbPath,
         maxFps: params.maxFps,
         bitRate: params.bitRate,
+        codecOptions: this.cfg.scrcpyCodecOptions,
         platform,
         hdcPath: this.cfg.hdcPath,
         wda: this.wda,

@@ -520,7 +520,7 @@ const router = createRouter({
 router.beforeEach((to, from, next) => {
     // 设置页面标题
     if (to.meta.title) {
-        document.title = `${to.meta.title} - AI 智能测试平台`;
+        document.title = `${to.meta.title} - 蜂巢AITest平台`;
     }
     const userStore = useUserStore();
     const isLoggedIn = userStore.isLoggedIn;

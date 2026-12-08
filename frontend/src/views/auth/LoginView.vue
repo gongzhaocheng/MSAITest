@@ -131,7 +131,7 @@ const thirdParties = [
         <header class="brand-header">
           <div class="brand-logo">
             <img :src="logoSvg" alt="Logo" class="logo-icon" />
-            <span class="logo-text">MSAITest</span>
+            <span class="logo-text">蜂巢AITest平台</span>
             <span class="logo-badge">AI 测试平台</span>
           </div>
          
@@ -165,7 +165,7 @@ const thirdParties = [
         <div class="auth-card">
           <header class="auth-header">
             <h2 class="auth-title">欢迎登录</h2>
-            <p class="auth-subtitle">登录您的 MSAITest Platform 账户</p>
+            <p class="auth-subtitle">登录您的蜂巢AITest平台账户</p>
           </header>
 
           <el-form
@@ -253,7 +253,7 @@ const thirdParties = [
 
     <!-- ==================== 页面底部 ==================== -->
     <footer class="page-footer">
-      <span>© 2026 MuSen AI AutoTest Platform. All rights reserved.</span>
+      <span>© 2026 蜂巢AITest平台. All rights reserved.</span>
       <span class="footer-sep">·</span>
       <el-link :underline="false" class="footer-link">隐私政策</el-link>
       <el-link :underline="false" class="footer-link">服务条款</el-link>

@@ -51,16 +51,43 @@ def _inspect_snapshot() -> dict:
     }
 
 
+def _qname(item: object) -> str:
+    """active_queues 回复项兼容 dict（标准）与 str（部分版本/自定义 worker）。"""
+    if isinstance(item, str):
+        return item
+    if isinstance(item, dict):
+        name = item.get("name")
+        return name if isinstance(name, str) else ""
+    return ""
+
+
 def _build_workers(snap: dict) -> list[dict]:
     stats, active, aq = snap["stats"], snap["active"], snap["active_queues"]
     names = set(stats) | set(active) | set(aq)
     workers: list[dict] = []
     for w in sorted(names):
-        st = stats.get(w) or {}
-        pool = st.get("pool") or {}
+        st = stats.get(w)
+        if not isinstance(st, dict):
+            st = {}
+        pool = st.get("pool")
+        if not isinstance(pool, dict):
+            pool = {}
         total = st.get("total")
-        processed = sum(total.values()) if isinstance(total, dict) else int(total or 0)
-        rusage = st.get("rusage") or {}
+        if isinstance(total, dict):
+            processed = sum(v for v in total.values() if isinstance(v, (int, float)))
+        else:
+            try:
+                processed = int(total or 0)
+            except (TypeError, ValueError):
+                processed = 0
+        # Windows 无 resource 模块时 celery 返回字符串说明，不是 dict
+        rusage = st.get("rusage")
+        if not isinstance(rusage, dict):
+            rusage = {}
+        try:
+            mem_rss_kb = int(rusage.get("maxrss") or 0)
+        except (TypeError, ValueError):
+            mem_rss_kb = 0
         workers.append(
             {
                 "name": w,
@@ -71,11 +98,11 @@ def _build_workers(snap: dict) -> list[dict]:
                 "processed": int(processed or 0),
                 "active": len(active.get(w) or []),
                 "queues": [
-                    q.get("name")
-                    for q in (aq.get(w) or [])
-                    if q.get("name") and ".dq" not in q["name"]
+                    name
+                    for name in (_qname(item) for item in (aq.get(w) or []))
+                    if name and ".dq" not in name
                 ],
-                "mem_rss_kb": int(rusage.get("maxrss") or 0),
+                "mem_rss_kb": mem_rss_kb,
             }
         )
     return workers

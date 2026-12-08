@@ -51,7 +51,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 _docs_enabled = settings.ENV.lower() not in ("production", "prod")
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="AI 智能测试平台 - 基于 FastAPI + Vue3 的智能测试用例生成平台",
+    description="蜂巢AITest平台 - 基于 FastAPI + Vue3 的智能测试用例生成平台",
     version="0.1.0",
     openapi_url=f"{settings.API_V1_STR}/openapi.json" if _docs_enabled else None,
     docs_url="/docs" if _docs_enabled else None,

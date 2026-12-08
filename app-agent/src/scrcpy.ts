@@ -63,6 +63,8 @@ export interface ScrcpySessionOptions {
   bitRate?: number;
   /** 长边像素上限（缺省 1080） */
   maxSize?: number;
+  /** 编码参数覆盖（"key=value,..."；缺省 profile=1,max-bframes=0；"none" = 不强制） */
+  codecOptions?: string;
 }
 
 /** 会话状态机（生命周期由 ScrcpyManager 编排，本枚举供纯逻辑单测断言） */
@@ -254,6 +256,21 @@ export class ScrcpySession {
 
   private buildServerArgs(): string[] {
     const { maxFps = 30, bitRate = 4_000_000, maxSize = 1080 } = this.opts;
+    const rawCodecOptions = this.opts.codecOptions ?? 'profile=1,max-bframes=0';
+    let codecInit: { profile?: number; maxBframes?: number } | null = null;
+    if (rawCodecOptions !== 'none' && rawCodecOptions.trim() !== '') {
+      const parsed: { profile?: number; maxBframes?: number } = {};
+      for (const part of rawCodecOptions.split(',')) {
+        const [key, value] = part.split('=');
+        if (!key || value === undefined) continue;
+        const num = Number(value);
+        if (!Number.isFinite(num)) continue;
+        const name = key.trim();
+        if (name === 'profile') parsed.profile = num;
+        else if (name === 'max-bframes') parsed.maxBframes = num;
+      }
+      if (Object.keys(parsed).length) codecInit = parsed;
+    }
     // 用 @yume-chan/scrcpy 的 3.3.3 选项序列化 server 参数：与浏览器侧解码用的
     // ScrcpyOptions3_3_3 同源，保证 server 参数 ↔ 客户端解析假设一致（S1 核心赌注前提），
     // 版本升级时二者一起动，不会漂。control 默认 true、tunnel_forward 显式开。
@@ -269,7 +286,7 @@ export class ScrcpySession {
       maxSize,
       videoBitRate: bitRate,
       maxFps,
-      videoCodecOptions: new ScrcpyCodecOptions({ profile: 1, maxBframes: 0 }),
+      ...(codecInit ? { videoCodecOptions: new ScrcpyCodecOptions(codecInit) } : {}),
     }).serialize();
   }
 

@@ -261,7 +261,7 @@ onMounted(() => {
         <div class="brand-header">
           <div class="brand-logo">
             <img :src="logoSvg" alt="logo" class="logo-icon" />
-            <span class="logo-text">AI 智能测试平台</span>
+            <span class="logo-text">蜂巢AITest平台</span>
             <span class="logo-badge">v2.4.0</span>
           </div>
         </div>
@@ -457,7 +457,7 @@ onMounted(() => {
 
     <!-- ==================== 页面底部 ==================== -->
     <footer class="page-footer">
-      <span>© 2026 MuSen AI AutoTest Platform. All rights reserved.</span>
+      <span>© 2026 蜂巢AITest平台. All rights reserved.</span>
       <span class="footer-sep">·</span>
       <el-link :underline="false" class="footer-link">隐私政策</el-link>
       <el-link :underline="false" class="footer-link">服务条款</el-link>

@@ -44,7 +44,7 @@
       <div class="sb-foot-row">
         <i class="i-solar-shield-check-bold-duotone foot-icon" />
         <div class="foot-text">
-          <div class="foot-title">AutoTest Platform</div>
+          <div class="foot-title">蜂巢AITest平台</div>
           <div class="foot-sub">v2.4.0</div>
         </div>
       </div>

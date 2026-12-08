@@ -4,7 +4,7 @@
       <!-- 顶部标题 -->
       <AppPageHeader
         title="🎨 视觉系统预览"
-        description="AutoTest Platform Design System — 所有规范的统一参考源。后续所有页面改造的视觉基线。"
+        description="蜂巢AITest平台 Design System — 所有规范的统一参考源。后续所有页面改造的视觉基线。"
         :breadcrumbs="['开发工具', '视觉系统']"
       >
         <template #actions>
@@ -81,7 +81,7 @@
             class="typo-row"
             :style="{ fontSize: t.size, fontWeight: t.weight }"
           >
-            <div class="typo-text">AutoTest 智能测试平台 · The quick brown fox</div>
+            <div class="typo-text">蜂巢AITest平台 · The quick brown fox</div>
             <div class="typo-meta">{{ t.label }} · {{ t.size }} / {{ t.weight }}</div>
           </div>
         </div>
@@ -562,7 +562,7 @@
       </AppSectionCard>
 
       <div class="ds-footer">
-        AutoTest Platform Design System v1.0 · 所有 Token 通过 CSS Variables 注入，便于未来主题/暗色扩展
+        蜂巢AITest平台 Design System v1.0 · 所有 Token 通过 CSS Variables 注入，便于未来主题/暗色扩展
       </div>
     </div>
   </AppGlowBg>

@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     从环境变量和 .env 文件读取配置
     """
 
-    PROJECT_NAME: str = "AI 智能测试平台"
+    PROJECT_NAME: str = "蜂巢AITest平台"
     VERSION: str = "0.1.0"
     ENV: str = "development"
     API_V1_STR: str = "/api/v1"

@@ -6,8 +6,8 @@
         <div class="brand">
           <img :src="logo" alt="logo" class="brand-logo" />
           <div class="brand-text">
-            <div class="brand-name">AI 智能测试平台</div>
-            <div class="brand-sub">AutoTest Platform</div>
+            <div class="brand-name">蜂巢AITest平台</div>
+            <div class="brand-sub">AI 智能测试平台</div>
           </div>
         </div>
         <div class="brand-meta" v-if="userStore.userInfo?.username">
@@ -30,7 +30,7 @@
             一站式智能测试解决方案
           </div>
           <h1 class="hero-title">
-            欢迎使用 <span class="hero-grad">MSAITest 智能测试平台</span>
+            欢迎使用 <span class="hero-grad">蜂巢AITest平台</span>
           </h1>
           <p class="hero-desc">
             <b>AI 大模型 + RAG 知识库</b>双引擎驱动，让 <b>用例生成</b>、<b>自动化执行</b>、<b>测试报告</b>、<b>缺陷分析</b>
@@ -161,7 +161,7 @@
           开始使用
           <i class="i-solar-arrow-right-bold cta-arrow" />
         </el-button>
-        <div class="copy">© {{ year }} MSAITest Platform · 让测试更智能</div>
+        <div class="copy">© {{ year }} 蜂巢AITest平台 · 让测试更智能</div>
       </footer>
     </AppGlowBg>
   </div>

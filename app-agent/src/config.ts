@@ -59,6 +59,8 @@ export interface AgentConfig {
   ideviceIdPath?: string;
   /** WDA xcodebuild 自启配置；undefined = 只探活不自启（I2） */
   wdaXcodebuild?: WdaXcodebuildConfig;
+  /** scrcpy 编码参数覆盖（"key=value,..."，缺省 profile=1,max-bframes=0；"none" = 不强制） */
+  scrcpyCodecOptions?: string;
 }
 
 const CONFIG_KEYS = [
@@ -72,6 +74,7 @@ const CONFIG_KEYS = [
   'WDA_TEAM_ID',
   'WDA_BUNDLE_ID',
   'WDA_DEVELOPER_DIR',
+  'SCRCPY_CODEC_OPTIONS',
 ] as const;
 type ConfigKey = (typeof CONFIG_KEYS)[number];
 
@@ -222,6 +225,7 @@ export function loadConfig(
     adbPath: pick('ADB_PATH') || resolveVendoredTool('platform-tools', 'adb') || 'adb',
     hdcPath: pick('HDC_PATH') || resolveVendoredTool('hdc', 'hdc') || undefined,
     ideviceIdPath: pick('IDEVICE_PATH') || probeIdeviceId(),
+    scrcpyCodecOptions: pick('SCRCPY_CODEC_OPTIONS') || 'profile=1,max-bframes=0',
     wdaXcodebuild: wdaProjectPath
       ? {
           projectPath: wdaProjectPath,

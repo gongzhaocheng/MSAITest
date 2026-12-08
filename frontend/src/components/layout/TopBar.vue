@@ -3,8 +3,8 @@
     <!-- 左：Logo + 平台名 + 平台徽章 + 折叠按钮 -->
     <div class="tb-left">
       <router-link to="/workspace/projects" class="tb-brand">
-        <img :src="logoSvg" alt="MSAITest" class="brand-logo" />
-        <span class="brand-name">MSAITest</span>
+        <img :src="logoSvg" alt="蜂巢AITest平台" class="brand-logo" />
+        <span class="brand-name">蜂巢AITest平台</span>
         <span class="brand-badge">AI 测试平台</span>
       </router-link>
     </div>
