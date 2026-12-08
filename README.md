@@ -11,12 +11,11 @@
     <a href="#核心能力">核心能力</a> ·
     <a href="#app-自动化与设备接入">App 接入</a> ·
     <a href="#使用文档模块">使用文档</a> ·
-    <a href="#开源版与正式版">版本对比</a> ·
-    <a href="https://www.mstest.vip/workspace/manual">在线产品手册</a>
+    <a href="#开发验证">开发验证</a>
   </p>
 </div>
 
-> 本仓库是 **蜂巢AITest平台开源版源码快照**。项目、知识库、功能测试、App 自动化、缺陷、报表、任务监控和常用工具等模块包含源码；接口自动化、Web 自动化、性能测试等完整能力见[开源版与正式版](#开源版与正式版)。
+> 本仓库包含 **蜂巢AITest平台** 的当前源码与本地运行说明，覆盖项目、知识库、功能测试、App 自动化、缺陷、报表、任务监控和常用工具等模块。
 
 ## 项目简介
 
@@ -244,7 +243,7 @@ Agent 会连接 AppGateway、上报心跳并同步设备。进入 **设备管理
 
 ## 使用文档模块
 
-开源版内置可检索的使用文档：
+项目内置可检索的使用文档：
 
 - 路由：`/workspace/manual`
 - 入口：工作台侧栏、项目侧栏、顶部帮助按钮
@@ -302,7 +301,7 @@ Excel 前 10 行识别表头
 
 ```text
 .
-├── assets/                         # Logo、微信二维码与界面截图
+├── assets/                         # Logo 与项目界面资源
 ├── app-agent/                      # 宿主机设备代理（TypeScript / Node.js）
 ├── backend/
 │   ├── app/
@@ -323,35 +322,6 @@ Excel 前 10 行识别表头
 │   └── package.json
 └── README.md                       # 项目说明与启动手册
 ```
-
-## 开源版与正式版
-
-| 能力 | 开源版源码快照 | 正式版 |
-| --- | --- | --- |
-| 项目、成员、模块、环境与权限 | 包含 | 支持 |
-| 文档、需求、功能用例与评审 | 包含 | 支持 |
-| AI 用例生成、Excel 导入与知识库 | 包含，需配置模型 | 支持 |
-| App 设备、操作台、用例、套件与执行 | 包含 | 支持完整流程 |
-| AI 助手、任务监控、缺陷与报表 | 包含保留模块 | 覆盖完整产品模块 |
-| 接口导入、接口用例与业务流 | 不包含 | 支持 |
-| Web 自动化、页面与元素管理 | 不包含 | 支持 |
-| 性能测试、多协议压测与报告 | 不包含 | 支持 |
-| 获取方式 | 本仓库源码 | [www.mstest.vip](https://www.mstest.vip) |
-
-正式版体验：[www.mstest.vip](https://www.mstest.vip)
-咨询微信：`python771` / `TestDream888`
-
-## 页面预览
-
-![项目概览](assets/screenshots/commercial-overview.jpg)
-
-![功能测试用例](assets/screenshots/functional-cases.jpg)
-
-![App 智能操作台](assets/screenshots/app-console.jpg)
-
-![Worker 节点监控](assets/screenshots/commercial-worker-monitor.jpg)
-
-更多正式版界面截图见 `assets/screenshots/`。
 
 ## 开发验证
 
@@ -376,7 +346,7 @@ npm test
 
 ## 当前快照说明
 
-当前开源精简版不包含开发资料、真实 `.env`、模型密钥、设备配置、数据库备份或在线演示站业务数据。
+当前源码快照不包含开发资料、真实 `.env`、模型密钥、设备配置、数据库备份或在线演示站业务数据。
 
 仍需注意：
 
@@ -385,14 +355,6 @@ npm test
 - **外部依赖**：真实模型服务、生产 MySQL/Redis 和真机设备的全链路需要在目标环境完成联调验证。
 - **平台差异**：iOS 自动化依赖 WebDriverAgent、签名和 macOS 工具链；Android/鸿蒙分别依赖 ADB/HDC。
 - **安全**：不要在 Issue、截图、日志或提交中暴露 API Key、Agent Token、数据库密码和真实用户数据。
-
-## 配套课程
-
-本仓库同时配套 **AI 测试落地应用实战（全栈测试开发）课程**，覆盖测试管理、数据库测试、接口自动化、Web 自动化、App 自动化和性能测试插件开发，以及大模型、RAG 与 Agent 应用质量评测。
-
-- 课程大纲：[course-outline-v2.html](https://www.mstest.vip/course-outline-v2.html)
-- 课程咨询微信：`python771` / `TestDream888`
-- 扫码咨询：[微信二维码](assets/wechat-qr.jpg)
 
 ## 参与贡献
 
@@ -405,13 +367,10 @@ npm test
 
 ## 版权与授权
 
-本仓库目前先公开源码，保留现有版权及用途说明，暂不新增统一的 `LICENSE` 文件。部分源文件保留课程配套代码的版权与用途限制；使用、修改与再分发前，请先确认适用授权并保留现有声明。
+本仓库目前先公开源码，保留现有版权及用途说明，暂不新增统一的 `LICENSE` 文件。部分源文件保留原有版权与用途限制；使用、修改与再分发前，请先确认适用授权并保留现有声明。
 
 ---
 
 <p align="center">
-  <strong>蜂巢AITest平台 · 让 AI 参与测试全流程</strong><br />
-  <a href="https://www.mstest.vip">体验正式版</a> ·
-  <a href="https://www.mstest.vip/workspace/manual">在线产品手册</a> ·
-  <a href="https://www.mstest.vip/course-outline-v2.html">课程大纲</a>
+  <strong>蜂巢AITest平台 · 让 AI 参与测试全流程</strong>
 </p>
