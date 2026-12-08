@@ -25,6 +25,10 @@ type CastClient = Pick<
   | 'touchDown'
   | 'touchMove'
   | 'touchUp'
+  | 'touchDownAt'
+  | 'touchMoveAt'
+  | 'touchUpAt'
+  | 'supportsMultiTouch'
   | 'pressHome'
   | 'pressBack'
   | 'pressAppSwitch'
@@ -56,6 +60,34 @@ export interface UseDeviceScreencastOptions {
 
 const MAX_RECONNECT = 3
 
+/** 产品侧触控上限：scrcpy 服务端指针表 MAX_POINTERS=10，页面只放行 5 指 */
+const MAX_TOUCH_POINTS = 5
+
+/** Ctrl+滚轮模拟捏合缩放：半径相对设备短边的比例与收指静默时长 */
+const WHEEL_PINCH_MIN_RADIUS_RATIO = 0.06
+const WHEEL_PINCH_MAX_RADIUS_RATIO = 0.35
+const WHEEL_PINCH_IDLE_MS = 220
+const WHEEL_PINCH_SCALE = 0.0025
+
+/** 单个按住的触点：浏览器 pointerId → 设备侧 pointerId（0..4）与最近坐标 */
+interface ActiveTouch {
+  x: number
+  y: number
+  deviceId: number
+  /** 按下顺序，批量释放时逆序抬指 */
+  order: number
+}
+
+/** Ctrl+滚轮合成的双指缩放会话 */
+interface WheelPinch {
+  cx: number
+  cy: number
+  radius: number
+  idA: number
+  idB: number
+  timer: ReturnType<typeof setTimeout> | null
+}
+
 export function useDeviceScreencast(opts: UseDeviceScreencastOptions) {
   const { canvasRef, stageRef } = opts
 
@@ -84,8 +116,18 @@ export function useDeviceScreencast(opts: UseDeviceScreencastOptions) {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let client: CastClient | null = null
   let resizeObserver: ResizeObserver | null = null
-  let pointerDown = false
   let started = false
+  /** 当前按住的触点（key = PointerEvent.pointerId） */
+  const activeTouches = new Map<number, ActiveTouch>()
+  /** 已占用的设备侧 pointerId 池：复用最小空闲槽，避免设备侧 id 越界 */
+  const usedPointerIds = new Set<number>()
+  let touchOrder = 0
+  /** 当前触点数量（Map 非响应式，供 UI 展示） */
+  const activePointers = ref(0)
+  let wheelPinch: WheelPinch | null = null
+
+  /** 是否支持多点触控：安卓 scrcpy 支持；鸿蒙 / iOS 的 M-JPEG 链路仅单点 */
+  const supportsMultiTouch = computed(() => (opts.platform?.() ?? 'android') === 'android')
 
   // ── 派生 ──
   const canInteract = computed(
@@ -270,6 +312,8 @@ export function useDeviceScreencast(opts: UseDeviceScreencastOptions) {
   }
 
   function disposeClient() {
+    // 先收指再断流：Up 还能经原 WS 发出去，避免设备端残留按压
+    releaseAllPointers()
     if (client) {
       tearingDown = true
       client.dispose()
@@ -323,27 +367,177 @@ export function useDeviceScreencast(opts: UseDeviceScreencastOptions) {
     }
   }
 
+  /** 分配最小空闲的设备侧 pointerId（0..4）；用尽返回 -1 */
+  function allocatePointerId(): number {
+    for (let id = 0; id < MAX_TOUCH_POINTS; id += 1) {
+      if (!usedPointerIds.has(id)) return id
+    }
+    return -1
+  }
+
+  /** 设备坐标钳制在可视范围内（滚轮缩放的左右两指可能越界） */
+  function clampDevicePoint(x: number, y: number) {
+    return {
+      x: Math.min(Math.max(x, 0), meta.width),
+      y: Math.min(Math.max(y, 0), meta.height),
+    }
+  }
+
+  /**
+   * 抬起单个触点。客户端统一发 ACTION_UP——scrcpy 服务端按指针表现存数量，
+   * 自动把它改写成带 index 的 ACTION_POINTER_UP（多指时）或 ACTION_UP（最后一指）。
+   */
+  function liftTouch(pointerKey: number, p?: { x: number; y: number }) {
+    const t = activeTouches.get(pointerKey)
+    if (!t || !client) return
+    activeTouches.delete(pointerKey)
+    usedPointerIds.delete(t.deviceId)
+    activePointers.value = activeTouches.size
+    const x = p?.x ?? t.x
+    const y = p?.y ?? t.y
+    if (client.supportsMultiTouch) client.touchUpAt(x, y, t.deviceId)
+    else client.touchUp(x, y)
+  }
+
+  /** 结束 Ctrl+滚轮缩放会话（抬起两根虚拟手指） */
+  function finishWheelPinch() {
+    const wp = wheelPinch
+    if (!wp) return
+    wheelPinch = null
+    if (wp.timer) clearTimeout(wp.timer)
+    if (client) {
+      const left = clampDevicePoint(wp.cx - wp.radius, wp.cy)
+      const right = clampDevicePoint(wp.cx + wp.radius, wp.cy)
+      // 后按下的先抬，先按下的最后一抬 → 服务端最后一指自然成为 ACTION_UP
+      client.touchUpAt(right.x, right.y, wp.idB)
+      client.touchUpAt(left.x, left.y, wp.idA)
+    }
+    usedPointerIds.delete(wp.idA)
+    usedPointerIds.delete(wp.idB)
+  }
+
+  /** 释放全部按住的手指：关闭弹框 / 断流 / 页面失焦时防止设备端"幽灵手指" */
+  function releaseAllPointers() {
+    finishWheelPinch()
+    if (activeTouches.size && client) {
+      const list = [...activeTouches.values()].sort((a, b) => b.order - a.order)
+      for (const t of list) {
+        if (client.supportsMultiTouch) client.touchUpAt(t.x, t.y, t.deviceId)
+        else client.touchUp(t.x, t.y)
+      }
+    }
+    activeTouches.clear()
+    usedPointerIds.clear()
+    activePointers.value = 0
+  }
+
   function onPointerDown(e: PointerEvent) {
     if (!canInteract.value || !client) return
+    if (activeTouches.has(e.pointerId)) return
+    const maxPointers = client.supportsMultiTouch ? MAX_TOUCH_POINTS : 1
+    if (activeTouches.size >= maxPointers) return
+    // 滚轮缩放与真实触点不共存：先收掉虚拟双指
+    finishWheelPinch()
     const p = toDevicePoint(e.clientX, e.clientY)
     if (!p) return
-    pointerDown = true
-    ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
-    client.touchDown(p.x, p.y)
+    const deviceId = allocatePointerId()
+    if (deviceId < 0) return
+    usedPointerIds.add(deviceId)
+    touchOrder += 1
+    activeTouches.set(e.pointerId, { x: p.x, y: p.y, deviceId, order: touchOrder })
+    activePointers.value = activeTouches.size
+    try {
+      ;(e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId)
+    } catch {
+      /* 某些环境不支持指针捕获，忽略（移出 canvas 后事件可能中断） */
+    }
+    if (client.supportsMultiTouch) client.touchDownAt(p.x, p.y, deviceId)
+    else client.touchDown(p.x, p.y)
   }
 
   function onPointerMove(e: PointerEvent) {
-    if (!pointerDown || !canInteract.value || !client) return
+    if (!canInteract.value || !client) return
+    const t = activeTouches.get(e.pointerId)
+    if (!t) return
     const p = toDevicePoint(e.clientX, e.clientY)
     if (!p) return
-    client.touchMove(p.x, p.y)
+    t.x = p.x
+    t.y = p.y
+    if (client.supportsMultiTouch) client.touchMoveAt(p.x, p.y, t.deviceId)
+    else client.touchMove(p.x, p.y)
   }
 
   function onPointerUp(e: PointerEvent) {
-    if (!pointerDown || !client) return
+    const t = activeTouches.get(e.pointerId)
+    if (!t) return
     const p = toDevicePoint(e.clientX, e.clientY)
-    pointerDown = false
-    if (p) client.touchUp(p.x, p.y)
+    liftTouch(e.pointerId, p ?? undefined)
+    try {
+      ;(e.currentTarget as HTMLElement | null)?.releasePointerCapture?.(e.pointerId)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** pointercancel / lostpointercapture：按最后已知坐标抬指，避免设备端卡住 */
+  function onPointerCancel(e: PointerEvent) {
+    if (!activeTouches.has(e.pointerId)) return
+    liftTouch(e.pointerId)
+  }
+
+  /**
+   * 桌面端 Ctrl/⌘ + 滚轮 → 合成双指做捏合缩放（真机触屏的双指缩放由上面
+   * 多点触控天然支持，这里只是给鼠标用户补一条便捷通道）。
+   */
+  function onWheel(e: WheelEvent) {
+    if (!canInteract.value || !client || !client.supportsMultiTouch) return
+    if (!e.ctrlKey && !e.metaKey) return
+    e.preventDefault() // 阻止浏览器自身缩放
+    if (activeTouches.size > 0) return
+    const center = toDevicePoint(e.clientX, e.clientY)
+    if (!center) return
+    const shortSide = Math.min(meta.width, meta.height)
+    const minRadius = Math.max(12, shortSide * WHEEL_PINCH_MIN_RADIUS_RATIO)
+    const maxRadius = Math.max(minRadius * 2, shortSide * WHEEL_PINCH_MAX_RADIUS_RATIO)
+    if (!wheelPinch) {
+      const idA = allocatePointerId()
+      if (idA < 0) return
+      usedPointerIds.add(idA)
+      const idB = allocatePointerId()
+      if (idB < 0) {
+        usedPointerIds.delete(idA)
+        return
+      }
+      usedPointerIds.add(idB)
+      const radius = Math.min(Math.max(shortSide * 0.1, minRadius), maxRadius)
+      wheelPinch = { cx: center.x, cy: center.y, radius, idA, idB, timer: null }
+      const left = clampDevicePoint(center.x - radius, center.y)
+      const right = clampDevicePoint(center.x + radius, center.y)
+      client.touchDownAt(left.x, left.y, idA)
+      client.touchDownAt(right.x, right.y, idB)
+    } else {
+      wheelPinch.cx = center.x
+      wheelPinch.cy = center.y
+      wheelPinch.radius = Math.min(
+        Math.max(wheelPinch.radius * Math.exp(-e.deltaY * WHEEL_PINCH_SCALE), minRadius),
+        maxRadius,
+      )
+    }
+    const wp = wheelPinch
+    const left = clampDevicePoint(wp.cx - wp.radius, wp.cy)
+    const right = clampDevicePoint(wp.cx + wp.radius, wp.cy)
+    client.touchMoveAt(left.x, left.y, wp.idA)
+    client.touchMoveAt(right.x, right.y, wp.idB)
+    if (wp.timer) clearTimeout(wp.timer)
+    wp.timer = setTimeout(() => finishWheelPinch(), WHEEL_PINCH_IDLE_MS)
+  }
+
+  /** 页面失焦 / 切到后台：浏览器可能不再派发 pointerup，主动收指 */
+  function handleWindowBlur() {
+    releaseAllPointers()
+  }
+  function handleVisibilityChange() {
+    if (document.visibilityState === 'hidden') releaseAllPointers()
   }
 
   // ── 控制注入（供导航键 / 中文文本；观战模式一律拒发——网关侧也会丢弃） ──
@@ -370,7 +564,11 @@ export function useDeviceScreencast(opts: UseDeviceScreencastOptions) {
     reconnectAttempts = 0
     if (!secureOk) pushLog('非安全上下文（HTTP）：安卓走 TinyH264 软解兜底，鸿蒙/iOS 走 M-JPEG，均可上屏')
     await acquireAndConnect()
+    // 申请/连接期间弹框可能已关闭（cleanup 已置 started=false）：不再注册监听
+    if (!started) return
     window.addEventListener('resize', updateCanvasRect)
+    window.addEventListener('blur', handleWindowBlur)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     if (stageRef.value) {
       resizeObserver = new ResizeObserver(() => updateCanvasRect())
       resizeObserver.observe(stageRef.value)
@@ -390,6 +588,8 @@ export function useDeviceScreencast(opts: UseDeviceScreencastOptions) {
       appDeviceApi.releaseDevice(udid, sessionId.value).catch(() => {})
     }
     window.removeEventListener('resize', updateCanvasRect)
+    window.removeEventListener('blur', handleWindowBlur)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
     resizeObserver?.disconnect()
     resizeObserver = null
     // 复位供下次 start（弹框 destroy-on-close 语义）
@@ -433,9 +633,14 @@ export function useDeviceScreencast(opts: UseDeviceScreencastOptions) {
     requestTakeover,
     startObserve,
     // 指针 + 坐标
+    activePointers,
+    supportsMultiTouch,
     onPointerDown,
     onPointerMove,
     onPointerUp,
+    onPointerCancel,
+    onWheel,
+    releaseAllPointers,
     updateCanvasRect,
     // 控制
     pressHome,

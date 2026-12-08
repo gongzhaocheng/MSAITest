@@ -360,7 +360,9 @@ export function createScrcpyClient(opts: ScrcpyClientOptions) {
     opts2: { pointerId?: bigint; pressure?: number; buttons?: number } = {},
   ) {
     if (!serializer || !deviceWidth || !deviceHeight) return
-    const isUp = action === AndroidMotionEventAction.Up
+    // Up / PointerUp 都清零压力与按键（PointerUp 仅作防御：正常由服务端改写）
+    const isUp =
+      action === AndroidMotionEventAction.Up || action === AndroidMotionEventAction.PointerUp
     // 触控：按下/移动时 buttons=Primary、pressure=1；抬起时清零（对齐 ya-webadb 官方示例）
     const bytes = serializer.injectTouch({
       action,
@@ -376,10 +378,25 @@ export function createScrcpyClient(opts: ScrcpyClientOptions) {
     send(bytes)
   }
 
-  /** 便捷触控三态（供 canvas 事件调用） */
+  /** 便捷触控三态（单指：等价于 pointerId=0 的 touch*At） */
   const touchDown = (x: number, y: number) => injectTouch(AndroidMotionEventAction.Down, x, y)
   const touchMove = (x: number, y: number) => injectTouch(AndroidMotionEventAction.Move, x, y)
   const touchUp = (x: number, y: number) => injectTouch(AndroidMotionEventAction.Up, x, y)
+
+  /**
+   * 多点触控注入（x/y 为设备像素坐标，pointerId 由编排层分配在 0..4）。
+   *
+   * 关键：scrcpy 服务端（Controller.injectTouch）在指针表里 >1 个指针时，会把
+   * 客户端发来的 ACTION_DOWN / ACTION_UP 自动改写成带 pointerIndex 的
+   * ACTION_POINTER_DOWN / ACTION_POINTER_UP。因此客户端**只能**发 Down/Move/Up，
+   * 不要直接发 PointerDown(5)/PointerUp(6)——那会被当成 index=0 的多指事件而错位。
+   */
+  const touchDownAt = (x: number, y: number, pointerId: number) =>
+    injectTouch(AndroidMotionEventAction.Down, x, y, { pointerId: BigInt(pointerId) })
+  const touchMoveAt = (x: number, y: number, pointerId: number) =>
+    injectTouch(AndroidMotionEventAction.Move, x, y, { pointerId: BigInt(pointerId) })
+  const touchUpAt = (x: number, y: number, pointerId: number) =>
+    injectTouch(AndroidMotionEventAction.Up, x, y, { pointerId: BigInt(pointerId) })
 
   /** 注入单个按键（down+up） */
   function pressKey(keyCode: number) {
@@ -463,6 +480,12 @@ export function createScrcpyClient(opts: ScrcpyClientOptions) {
     touchDown,
     touchMove,
     touchUp,
+    // 多点触控（pointerId 显式传入，支持最多 5 指同时按压）
+    touchDownAt,
+    touchMoveAt,
+    touchUpAt,
+    /** 该客户端是否支持多点触控（scrcpy 服务端指针表上限 10，产品侧限 5） */
+    supportsMultiTouch: true,
     pressHome,
     pressBack,
     pressAppSwitch,

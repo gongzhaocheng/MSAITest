@@ -597,7 +597,9 @@ function stepChipText(s: RecoveredStep): string {
               @pointerdown="sc.onPointerDown"
               @pointermove="sc.onPointerMove"
               @pointerup="sc.onPointerUp"
-              @pointercancel="sc.onPointerUp"
+              @pointercancel="sc.onPointerCancel"
+              @lostpointercapture="sc.onPointerCancel"
+              @wheel="sc.onWheel"
               @contextmenu.prevent
             />
             <div v-if="sc.viewState.value !== 'streaming'" class="stage-overlay">

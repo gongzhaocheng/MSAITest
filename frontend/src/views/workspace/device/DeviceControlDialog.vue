@@ -65,9 +65,13 @@ const {
   manualReconnect,
   requestTakeover,
   startObserve,
+  activePointers,
+  supportsMultiTouch,
   onPointerDown,
   onPointerMove,
   onPointerUp,
+  onPointerCancel,
+  onWheel,
 } = sc
 
 // 宽屏设备（平板/横屏）：投屏容器按画面比例加宽 + 去手机外壳（改平板细边框）。
@@ -186,7 +190,9 @@ function onClosed() {
               @pointerdown="onPointerDown"
               @pointermove="onPointerMove"
               @pointerup="onPointerUp"
-              @pointercancel="onPointerUp"
+              @pointercancel="onPointerCancel"
+              @lostpointercapture="onPointerCancel"
+              @wheel="onWheel"
               @contextmenu.prevent
             />
 
@@ -316,11 +322,21 @@ function onClosed() {
           </div>
         </div>
 
+        <!-- 触控能力说明（安卓 scrcpy 多点触控；鸿蒙/iOS 单点在各自卡片里标注） -->
+        <div v-if="supportsMultiTouch" class="panel-card">
+          <div class="panel-title">触控</div>
+          <div class="panel-hint">
+            支持<b>最多 5 点触控</b>与<b>双指缩放</b>；当前
+            <b>{{ activePointers }}/5</b> 个触点。
+            桌面端可用 <b>Ctrl + 滚轮</b> 模拟捏合缩放。
+          </div>
+        </div>
+
         <!-- 鸿蒙能力说明 -->
         <div v-if="isHarmony" class="panel-card">
           <div class="panel-title">鸿蒙投屏</div>
           <div class="panel-hint">
-            鸿蒙 NEXT 经 uitest 帧流投屏，支持<b>点击 / 滑动</b>触控。受平台能力限制，
+            鸿蒙 NEXT 经 uitest 帧流投屏，支持<b>单点点击 / 滑动</b>触控（暂不支持双指缩放）。受平台能力限制，
             画面为变化驱动的 JPEG 流（非 H.264），暂不支持导航键与文本注入。
           </div>
         </div>
@@ -329,7 +345,7 @@ function onClosed() {
         <div v-if="isIos" class="panel-card">
           <div class="panel-title">iOS 投屏</div>
           <div class="panel-hint">
-            iOS 经 WebDriverAgent MJPEG 帧流投屏，支持<b>点击 / 滑动</b>触控——
+            iOS 经 WebDriverAgent MJPEG 帧流投屏，支持<b>单点点击 / 滑动</b>触控（暂不支持双指缩放）——
             手势在<b>抬手后</b>整段注入到设备（约 0.5-1s 延迟，非实时拖动）。
             暂不支持导航键与文本注入。
           </div>

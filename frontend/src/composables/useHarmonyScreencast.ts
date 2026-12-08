@@ -220,6 +220,13 @@ export function createHarmonyClient(opts: HarmonyClientOptions) {
     touchDown: (x: number, y: number) => sendTouch('down', x, y),
     touchMove: (x: number, y: number) => sendTouch('move', x, y),
     touchUp: (x: number, y: number) => sendTouch('up', x, y),
+    // 多点触控同形状接口：M-JPEG 链路（hdckit / WDA）仅支持单点，
+    // pointerId 被忽略；编排层按 supportsMultiTouch=false 只放行 1 个触点。
+    touchDownAt: (x: number, y: number, _pointerId: number) => sendTouch('down', x, y),
+    touchMoveAt: (x: number, y: number, _pointerId: number) => sendTouch('move', x, y),
+    touchUpAt: (x: number, y: number, _pointerId: number) => sendTouch('up', x, y),
+    /** 鸿蒙 / iOS M-JPEG 链路暂不支持多点触控 */
+    supportsMultiTouch: false,
     // 鸿蒙 v1 无导航键/文本注入（hdckit 单连接无 keyEvent，走 uitest 会冲突）→ no-op
     pressHome: () => {},
     pressBack: () => {},
