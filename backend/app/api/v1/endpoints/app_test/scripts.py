@@ -10,11 +10,24 @@ require_project_access（项目二元门禁）+ 归属断言（防 IDOR，同 we
 
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai_core.llm_client import build_llm_from_config
 from app.core import deps
 from app.core.response import ResponseModel, page_response, success_response
+from app.crud.auth.user_llm_config import crud_user_llm_config
+from app.models.auth.user_llm_config import ModelType
+from app.services.app_test import yaml_generator
 from app.crud.app_test import crud_app_execution, crud_app_script
 from app.models.auth.user import User
 from app.schemas.app_test import (
@@ -103,6 +116,101 @@ async def create_script(
         created_by=current_user.id,
     )
     return ResponseModel(data=AppScriptOut.model_validate(script), message="用例已创建")
+
+
+@router.post(
+    "/ai-import",
+    summary="智能导入 Excel：LLM 读取内容生成 App 用例（Midscene YAML）",
+)
+async def ai_import_scripts(
+    project_id: int,
+    db: Annotated[AsyncSession, Depends(deps.get_db)],
+    current_user: Annotated[User, Depends(deps.require_permission("app_test:create"))],
+    file: Annotated[UploadFile, File(description="Excel（.xlsx）")],
+    target_app: Annotated[Optional[str], Form()] = None,
+    platform: Annotated[str, Form()] = "android",
+):
+    """解析 Excel（用例编号/模块/测试内容）→ 分批 LLM 生成 YAML → 落库。
+
+    单次上限 60 行；模型失败或结构不合规的行自动降级为单 aiAct 用例。
+    """
+    await require_project_access(db, project_id, current_user.id)
+    if platform not in _ALLOWED_PLATFORM:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="platform 只支持 android/harmony/ios"
+        )
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".xlsx", ".xlsm")):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="仅支持 .xlsx 文件")
+    raw = await file.read()
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="文件超过 10MB")
+
+    rows = yaml_generator.parse_excel_rows(raw)
+    if not rows:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail="未识别到表头：需要包含「用例编号 / 模块 / 测试内容」等列",
+        )
+
+    cfg = await crud_user_llm_config.get_default(
+        db, user_id=current_user.id, model_type=ModelType.TEXT
+    )
+    if cfg is None or not cfg.is_active:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail="未配置可用的文本大模型，请先在「大模型配置」中添加",
+        )
+
+    llm = build_llm_from_config(cfg)
+    items = await yaml_generator.generate_items(
+        llm, rows, target_app or yaml_generator.DEFAULT_TARGET
+    )
+
+    existing, _ = await crud_app_script.get_list(db, project_id, skip=0, limit=1000)
+    used = {s.name for s in existing}
+    created = degraded = 0
+    errors: list[str] = []
+    for item in items:
+        base = item["name"]
+        name = base
+        n = 2
+        while name in used:
+            name = f"{base} ({n})"
+            n += 1
+        used.add(name)
+        try:
+            await crud_app_script.create(
+                db,
+                project_id=project_id,
+                name=name,
+                yaml_content=item["yaml"],
+                platform=platform,
+                target_app=(target_app or None),
+                description=f"AI 生成（Excel 智能导入）· 来源编号 {item['code'] or '-'}",
+                status="active",
+                created_by=current_user.id,
+            )
+            created += 1
+            if item["degraded"]:
+                degraded += 1
+        except Exception as exc:  # noqa: BLE001 —— 单条失败不影响整批
+            errors.append(f"{name}: {exc}")
+
+    return ResponseModel(
+        data={
+            "total": len(rows),
+            "created": created,
+            "degraded": degraded,
+            "failed": len(errors),
+            "errors": errors[:10],
+            "model": getattr(cfg, "model", None),
+        },
+        message=(
+            f"已生成 {created} 条 App 用例"
+            + (f"，其中 {degraded} 条为降级模板" if degraded else "")
+        ),
+    )
 
 
 @router.get(

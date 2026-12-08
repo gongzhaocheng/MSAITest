@@ -243,8 +243,10 @@ def build_graph(params: dict, ctx: TaskContext) -> Any:
                         "session_id": current_session,
                         "yaml": case["yaml"],
                         "model": model,
-                        # 起点锚定：每条用例都从桌面起跑（P3 联调实证）
-                        "press_home": True,
+                        # 起点锚定：仅首条回桌面保证起点一致；后续用例承接上一条
+                        # 的界面状态（首次启动/引导类是连续流程，逐条回桌面会断链；
+                        # 若某用例需要独立起点，请在其 YAML 首步自行 launch/home）
+                        "press_home": i == 0,
                     },
                 )
                 case_status = "failed"

@@ -223,6 +223,15 @@ export const appTestApi = {
     return request.post(`${base(projectId)}/scripts`, body)
   },
 
+  /** 智能导入：上传 Excel，由 LLM 生成 Midscene YAML 用例（1-3 分钟） */
+  aiImportScripts(projectId: number, file: File, targetApp?: string, platform = 'android') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('platform', platform)
+    if (targetApp) fd.append('target_app', targetApp)
+    return request.post(`${base(projectId)}/scripts/ai-import`, fd, { timeout: 300000 })
+  },
+
   async getScript(projectId: number, scriptId: number): Promise<AppScript> {
     const res = (await request.get(`${base(projectId)}/scripts/${scriptId}`)) as any
     return res?.data

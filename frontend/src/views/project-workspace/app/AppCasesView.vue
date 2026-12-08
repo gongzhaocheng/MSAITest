@@ -8,7 +8,7 @@
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type UploadFile } from 'element-plus'
 import { appTestApi, PLATFORM_LABEL, type AppScript } from '@/api/appTest'
 import { appDeviceApi, type AppDevice } from '@/api/appDevice'
 import AppPageHeader from '@/components/common/AppPageHeader.vue'
@@ -76,6 +76,50 @@ const form = ref({
   yaml_content: '',
 })
 const saving = ref(false)
+
+// ==================== 智能导入（Excel → LLM → YAML） ====================
+const aiDialog = ref(false)
+const aiFile = ref<File | null>(null)
+const aiImporting = ref(false)
+const aiTargetApp = ref('')
+const aiResult = ref<null | { created: number; degraded: number; failed: number; errors: string[] }>(null)
+
+function resetAiImport() {
+  aiFile.value = null
+  aiResult.value = null
+  aiImporting.value = false
+}
+function onAiFileChange(file: UploadFile) {
+  aiFile.value = (file.raw as File) || null
+  aiResult.value = null
+}
+function onAiFileRemove() {
+  aiFile.value = null
+}
+async function startAiImport() {
+  if (!aiFile.value || aiImporting.value) return
+  aiImporting.value = true
+  try {
+    const res = (await appTestApi.aiImportScripts(
+      projectId.value,
+      aiFile.value,
+      aiTargetApp.value.trim() || undefined,
+    )) as any
+    const d = res?.data ?? {}
+    aiResult.value = {
+      created: d.created ?? 0,
+      degraded: d.degraded ?? 0,
+      failed: d.failed ?? 0,
+      errors: d.errors ?? [],
+    }
+    ElMessage.success(`生成完成：新增 ${aiResult.value.created} 条 App 用例`)
+    await load()
+  } catch (e) {
+    ElMessage.error(`生成失败：${(e as Error)?.message || '请稍后重试'}`)
+  } finally {
+    aiImporting.value = false
+  }
+}
 
 const YAML_TEMPLATE = `tasks:
   - name: 示例任务
@@ -233,6 +277,9 @@ async function confirmRun() {
       <template #actions>
         <el-button @click="router.push({ name: 'AppConsole', params: { id: projectId } })">
           <i class="i-solar-cpu-bolt-bold btn-icon" />去操作台录制
+        </el-button>
+        <el-button v-if="canCreate" @click="aiDialog = true">
+          <i class="i-solar-magic-stick-3-bold btn-icon" />智能导入
         </el-button>
         <el-button v-if="canCreate" type="primary" @click="openCreate">
           <i class="i-solar-add-circle-bold btn-icon" />新建用例
@@ -396,6 +443,55 @@ async function confirmRun() {
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 智能导入：Excel → LLM 生成 Midscene YAML -->
+    <el-dialog
+      v-model="aiDialog"
+      title="智能导入 App 用例"
+      width="620px"
+      :close-on-click-modal="false"
+      @closed="resetAiImport"
+    >
+      <el-upload
+        drag
+        :auto-upload="false"
+        :limit="1"
+        accept=".xlsx"
+        :on-change="onAiFileChange"
+        :on-remove="onAiFileRemove"
+      >
+        <i class="i-solar-magic-stick-3-bold ai-upload-icon" />
+        <div class="el-upload__text">将 Excel 拖到此处，或 <em>点击选择文件</em></div>
+      </el-upload>
+      <div class="ai-tip">
+        读取「用例编号 / 模块 / 测试内容」列，逐条调用大模型生成 Midscene YAML（弹窗类操作自动写成条件式）。
+        单次最多 60 条，生成约需 1-3 分钟；结构不合规的行会降级为单 aiAct 用例。
+      </div>
+      <el-form label-width="110px" style="margin-top: 12px">
+        <el-form-item label="目标应用包名">
+          <el-input
+            v-model="aiTargetApp"
+            placeholder="如 com.ea.simcitymobile.huawei（生成 launch 步骤用）"
+            clearable
+          />
+        </el-form-item>
+      </el-form>
+      <div v-if="aiResult" class="ai-result">
+        <p>
+          生成完成：新增 <b>{{ aiResult.created }}</b> 条，降级模板
+          <b>{{ aiResult.degraded }}</b> 条，失败 <b>{{ aiResult.failed }}</b> 条
+        </p>
+        <div v-if="aiResult.errors.length" class="ai-errors">
+          <p v-for="(e, i) in aiResult.errors" :key="i">{{ e }}</p>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="aiDialog = false">取消</el-button>
+        <el-button type="primary" :loading="aiImporting" :disabled="!aiFile" @click="startAiImport">
+          {{ aiImporting ? '生成中（1-3分钟）' : '开始生成' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -464,4 +560,17 @@ async function confirmRun() {
 }
 .run-body { display: flex; flex-direction: column; gap: 12px; }
 .run-tip { font-size: var(--font-size-sm); color: var(--text-regular); margin: 0; line-height: 1.6; }
+
+/* 智能导入 */
+.ai-upload-icon { font-size: 40px; color: var(--brand-500); margin-bottom: 8px; }
+.ai-tip { margin-top: 8px; font-size: var(--font-size-xs); color: var(--text-secondary); line-height: 1.6; }
+.ai-result {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-50);
+  font-size: var(--font-size-sm);
+  b { color: var(--brand-700); }
+}
+.ai-errors { margin-top: 6px; font-size: var(--font-size-xs); color: var(--text-secondary); p { margin: 2px 0; } }
 </style>
