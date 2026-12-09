@@ -33,6 +33,7 @@ from app.crud.app_test import crud_app_execution, crud_app_script
 from app.models.auth.user import User
 from app.schemas.app_test import (
     AppExecutionOut,
+    AppScriptBatchCategory,
     AppScriptBatchDelete,
     AppScriptCreate,
     AppScriptOut,
@@ -403,6 +404,35 @@ async def batch_delete_scripts(
     return success_response(
         data={"deleted": deleted, "missing": missing},
         message=f"已删除 {deleted} 条用例",
+    )
+
+
+@router.post(
+    "/batch-category",
+    summary="批量设置用例分类（人工归类）",
+    response_model=ResponseModel[dict],
+)
+async def batch_set_category(
+    project_id: int,
+    body: AppScriptBatchCategory,
+    db: Annotated[AsyncSession, Depends(deps.get_db)],
+    current_user: Annotated[User, Depends(deps.require_permission("app_test:edit"))],
+):
+    """把选中的用例统一归到某个分类；category 为空表示清除分类。"""
+    await require_project_access(db, project_id, current_user.id)
+    category = (body.category or "").strip() or None
+    updated = 0
+    missing: list[int] = []
+    for script_id in dict.fromkeys(body.ids):
+        script = await crud_app_script.get_in_project(db, project_id, script_id)
+        if script is None:
+            missing.append(script_id)
+            continue
+        await crud_app_script.update(db, script, {"category": category})
+        updated += 1
+    return success_response(
+        data={"updated": updated, "missing": missing, "category": category},
+        message=f"已归类 {updated} 条用例" if category else f"已清除 {updated} 条用例的分类",
     )
 
 

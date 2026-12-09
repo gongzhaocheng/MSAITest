@@ -41,6 +41,49 @@ const selectedIds = ref<number[]>([])
 const categoryFilter = ref('')
 const categories = ref<string[]>([])
 
+/** 人工归类弹窗（批量/单条共用） */
+const categoryDialog = ref(false)
+const categoryDraft = ref('')
+const categoryTargets = ref<number[]>([])
+const categorySaving = ref(false)
+
+function openBatchCategory() {
+  if (!selectedIds.value.length) return
+  categoryTargets.value = [...selectedIds.value]
+  categoryDraft.value = ''
+  categoryDialog.value = true
+}
+
+function openCategory(s: AppScript) {
+  categoryTargets.value = [s.id]
+  categoryDraft.value = s.category || ''
+  categoryDialog.value = true
+}
+
+async function saveCategory() {
+  if (!categoryTargets.value.length || categorySaving.value) return
+  categorySaving.value = true
+  try {
+    const res = (await appTestApi.batchSetCategory(
+      projectId.value,
+      categoryTargets.value,
+      categoryDraft.value.trim() || null,
+    )) as any
+    const d = res?.data ?? {}
+    ElMessage.success(
+      categoryDraft.value.trim()
+        ? `已归类 ${d.updated ?? 0} 条用例到「${categoryDraft.value.trim()}」`
+        : `已清除 ${d.updated ?? 0} 条用例的分类`,
+    )
+    categoryDialog.value = false
+    await Promise.all([load(), loadCategories()])
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    categorySaving.value = false
+  }
+}
+
 async function loadCategories() {
   try {
     categories.value = await appTestApi.listScriptCategories(projectId.value)
@@ -382,6 +425,16 @@ async function confirmRun() {
       </el-select>
       <el-button @click="((page = 1), load())">查询</el-button>
       <el-button
+        v-if="canEdit"
+        type="primary"
+        plain
+        :disabled="!selectedIds.length"
+        @click="openBatchCategory"
+      >
+        <i class="i-solar-tag-bold btn-icon-sm" />设置分类
+        <span v-if="selectedIds.length">（{{ selectedIds.length }}）</span>
+      </el-button>
+      <el-button
         v-if="canDelete"
         type="danger"
         plain
@@ -436,7 +489,7 @@ async function confirmRun() {
             <span class="muted">{{ row.updated_at?.replace('T', ' ').slice(0, 19) || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="260" fixed="right">
+        <el-table-column label="操作" width="320" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="canExecute"
@@ -449,6 +502,9 @@ async function confirmRun() {
             </el-button>
             <el-button size="small" text @click="openEdit(row)">
               <i class="i-solar-pen-linear btn-icon-sm" />{{ canEdit ? '编辑' : '查看' }}
+            </el-button>
+            <el-button v-if="canEdit" size="small" text @click="openCategory(row)">
+              <i class="i-solar-tag-bold btn-icon-sm" />归类
             </el-button>
             <el-button v-if="canDelete" type="danger" size="small" text @click="handleDelete(row)">
               删除
@@ -510,6 +566,28 @@ async function confirmRun() {
       <template #footer>
         <el-button @click="editDialog = false">取消</el-button>
         <el-button v-if="canEdit" type="primary" :loading="saving" @click="saveScript">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 人工归类（批量/单条） -->
+    <el-dialog v-model="categoryDialog" title="设置分类" width="420px">
+      <p class="run-tip">
+        将为选中的 <b>{{ categoryTargets.length }}</b> 条用例设置分类；留空表示清除分类。
+      </p>
+      <el-select
+        v-model="categoryDraft"
+        style="width: 100%"
+        placeholder="选择或输入新分类"
+        clearable
+        filterable
+        allow-create
+        default-first-option
+      >
+        <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
+      </el-select>
+      <template #footer>
+        <el-button @click="categoryDialog = false">取消</el-button>
+        <el-button type="primary" :loading="categorySaving" @click="saveCategory">确定</el-button>
       </template>
     </el-dialog>
 

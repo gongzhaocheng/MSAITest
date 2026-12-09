@@ -43,6 +43,13 @@ class AppScriptBatchDelete(BaseModel):
     ids: list[int] = Field(..., min_length=1, max_length=200, description="用例 ID 列表")
 
 
+class AppScriptBatchCategory(BaseModel):
+    """批量设置用例分类请求（category 为空 = 清除分类）"""
+
+    ids: list[int] = Field(..., min_length=1, max_length=200, description="用例 ID 列表")
+    category: Optional[str] = Field(None, max_length=64, description="分类名；空表示清除")
+
+
 class AppScriptOut(BaseModel):
     """用例响应"""
 

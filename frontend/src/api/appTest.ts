@@ -242,6 +242,11 @@ export const appTestApi = {
     return request.post(`${base(projectId)}/scripts/ai-import`, fd, { timeout: 300000 })
   },
 
+  /** 批量设置/清除用例分类（人工归类） */
+  batchSetCategory(projectId: number, ids: number[], category: string | null) {
+    return request.post(`${base(projectId)}/scripts/batch-category`, { ids, category })
+  },
+
   /** 批量删除用例 */
   batchDeleteScripts(projectId: number, ids: number[]) {
     return request.post(`${base(projectId)}/scripts/batch-delete`, { ids })
