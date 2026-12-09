@@ -60,6 +60,8 @@ tasks:
   - name: 原生动作
     flow:
       - runAdbShell: "pm list packages com.android.settings"
+      - terminate: "com.android.settings"
+      - recentApps: {}
       - javascript: "return 1"
       - recordToReport:
           title: "步骤记录"

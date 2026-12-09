@@ -41,6 +41,8 @@ _DIRECT_IMPORT_ACTIONS = _ALLOWED_ACTIONS | {
     "multiTouchTap",
     # Midscene 原生 YAML/节点动作
     "runAdbShell",
+    "terminate",
+    "recentApps",
     "javascript",
     "runGherkinScenario",
     "logScreenshot",
