@@ -427,6 +427,7 @@ tasks:
 | YAML 执行失败 | 动作不在白名单、launch 位置错误、包名不存在 |
 | 套件一直排队 | `app_tasks` 队列没有 Worker |
 | 任务需要中途停止 | 执行记录行内「中断」，或任务中心取消任务 |
+| `runAdbShell: pm clear` 报 CLEAR_APP_USER_DATA 权限错误 | 部分厂商（OPPO/ColorOS 等）限制 shell 清数据；改用「应用信息 → 存储 → 清除数据」界面步骤（`am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:<包名>` + aiTap） |
 | 套件后续用例起点错误 | 套件只在首条按 Home；后续用例需自行 launch/home |
 | 智能导入大量降级 | 文本模型输出不合规、模型能力不足或内容描述太模糊 |
 | 设备被占用 | 其他会话或任务持有设备锁，等待释放或由有权限用户强制释放 |
