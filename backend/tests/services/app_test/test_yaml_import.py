@@ -61,6 +61,8 @@ tasks:
     flow:
       - runAdbShell: "pm list packages com.android.settings"
       - javascript: "return 1"
+      - recordToReport:
+          title: "步骤记录"
       - aiWaitFor: "界面就绪"
         timeout: 1000
 """

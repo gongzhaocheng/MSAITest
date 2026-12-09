@@ -44,6 +44,7 @@ _DIRECT_IMPORT_ACTIONS = _ALLOWED_ACTIONS | {
     "javascript",
     "runGherkinScenario",
     "logScreenshot",
+    "recordToReport",
     "ai",
     "aiAction",
 }
