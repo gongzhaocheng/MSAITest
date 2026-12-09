@@ -65,6 +65,7 @@ async def list_scripts(
     keyword: Optional[str] = Query(None),
     status_filter: Optional[str] = Query(None, alias="status"),
     platform: Optional[str] = Query(None, description="android/harmony/ios"),
+    category: Optional[str] = Query(None, description="分类过滤"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ):
@@ -75,6 +76,7 @@ async def list_scripts(
         keyword=keyword,
         status=status_filter,
         platform=platform if platform in _ALLOWED_PLATFORM else None,
+        category=category,
         skip=(page - 1) * page_size,
         limit=page_size,
     )
@@ -113,6 +115,7 @@ async def create_script(
         yaml_content=body.yaml_content,
         platform=body.platform,
         target_app=body.target_app,
+        category=body.category,
         description=body.description,
         status=body.status,
         created_by=current_user.id,
@@ -298,6 +301,17 @@ async def yaml_import_scripts(
     )
 
 
+@router.get("/categories", summary="项目内已使用的用例分类")
+async def list_script_categories(
+    project_id: int,
+    db: Annotated[AsyncSession, Depends(deps.get_db)],
+    current_user: Annotated[User, Depends(deps.require_permission("app_test:view"))],
+):
+    await require_project_access(db, project_id, current_user.id)
+    items = await crud_app_script.list_categories(db, project_id)
+    return success_response(data={"items": items})
+
+
 @router.get(
     "/{script_id}",
     summary="用例详情",
@@ -331,6 +345,9 @@ async def update_script(
         db, project_id=project_id, script_id=script_id, user_id=current_user.id
     )
     changes = body.model_dump(exclude_unset=True)
+    if "category" in changes:
+        cat = (changes["category"] or "").strip()
+        changes["category"] = cat or None
     if "status" in changes and changes["status"] not in _ALLOWED_STATUS:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail="status 只支持 draft/active/disabled"

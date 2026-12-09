@@ -31,6 +31,7 @@ class CRUDAppScript:
         keyword: Optional[str] = None,
         status: Optional[str] = None,
         platform: Optional[str] = None,
+        category: Optional[str] = None,
         skip: int = 0,
         limit: int = 20,
     ) -> tuple[list[AppScript], int]:
@@ -39,6 +40,8 @@ class CRUDAppScript:
             cond.append(AppScript.status == status)
         if platform:
             cond.append(AppScript.platform == platform)
+        if category:
+            cond.append(AppScript.category == category)
         if keyword:
             cond.append(
                 AppScript.name.like(f"%{keyword}%")
@@ -65,6 +68,7 @@ class CRUDAppScript:
         yaml_content: str,
         platform: str = "android",
         target_app: Optional[str] = None,
+        category: Optional[str] = None,
         description: Optional[str] = None,
         status: str = "draft",
         created_by: Optional[int] = None,
@@ -75,6 +79,7 @@ class CRUDAppScript:
             yaml_content=yaml_content,
             platform=platform,
             target_app=target_app,
+            category=category,
             description=description,
             status=status,
             created_by=created_by,
@@ -92,6 +97,17 @@ class CRUDAppScript:
         await db.commit()
         await db.refresh(script)
         return script
+
+    async def list_categories(self, db: AsyncSession, project_id: int) -> list[str]:
+        """项目内已使用的分类（去空去重，按名称排序）。"""
+        stmt = (
+            select(AppScript.category)
+            .where(AppScript.project_id == project_id)
+            .where(AppScript.category.isnot(None), AppScript.category != "")
+            .distinct()
+            .order_by(AppScript.category.asc())
+        )
+        return [c for (c,) in (await db.execute(stmt)).all() if c]
 
     async def remove(self, db: AsyncSession, script: AppScript) -> None:
         await db.delete(script)

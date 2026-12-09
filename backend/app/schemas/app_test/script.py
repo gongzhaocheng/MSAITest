@@ -20,6 +20,7 @@ class AppScriptCreate(BaseModel):
     yaml_content: str = Field(..., min_length=1, description="Midscene YAML 内容")
     platform: str = Field("android", description="平台：android/harmony/ios")
     target_app: Optional[str] = Field(None, max_length=128, description="目标应用包名/名称")
+    category: Optional[str] = Field(None, max_length=64, description="用例分类（自由文本）")
     description: Optional[str] = Field(None, max_length=500, description="用例描述")
     status: str = Field("draft", description="状态：draft/active/disabled")
 
@@ -31,6 +32,7 @@ class AppScriptUpdate(BaseModel):
     yaml_content: Optional[str] = Field(None, min_length=1)
     platform: Optional[str] = Field(None, description="平台：android/harmony/ios")
     target_app: Optional[str] = Field(None, max_length=128)
+    category: Optional[str] = Field(None, max_length=64)
     description: Optional[str] = Field(None, max_length=500)
     status: Optional[str] = Field(None, description="draft/active/disabled")
 
@@ -49,6 +51,7 @@ class AppScriptOut(BaseModel):
     name: str
     platform: str
     target_app: Optional[str] = None
+    category: Optional[str] = None
     description: Optional[str] = None
     yaml_content: str
     status: str

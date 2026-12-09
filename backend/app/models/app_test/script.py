@@ -51,6 +51,12 @@ class AppScript(Base, IDMixin, TimestampMixin):
         nullable=True,
         comment="目标应用包名/名称（回放前 launch 用，可空）",
     )
+    category: Mapped[str | None] = mapped_column(
+        VARCHAR(64),
+        nullable=True,
+        index=True,
+        comment="用例分类（自由文本，可选）",
+    )
     description: Mapped[str | None] = mapped_column(
         VARCHAR(500),
         nullable=True,

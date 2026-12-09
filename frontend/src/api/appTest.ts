@@ -29,6 +29,7 @@ export interface AppScript {
   name: string
   platform: string
   target_app?: string | null
+  category?: string | null
   description?: string | null
   yaml_content: string
   status: AppScriptStatus
@@ -42,6 +43,7 @@ export interface AppScriptCreate {
   yaml_content: string
   platform?: string
   target_app?: string | null
+  category?: string | null
   description?: string | null
   status?: AppScriptStatus
 }
@@ -215,10 +217,16 @@ export const appTestApi = {
   /** 用例列表 */
   async listScripts(
     projectId: number,
-    params: { keyword?: string; status?: string; platform?: string; page?: number; page_size?: number } = {},
+    params: { keyword?: string; status?: string; platform?: string; category?: string; page?: number; page_size?: number } = {},
   ): Promise<{ items: AppScript[]; total: number }> {
     const res = (await request.get(`${base(projectId)}/scripts`, { params })) as any
     return { items: res?.data?.items ?? [], total: res?.data?.total ?? 0 }
+  },
+
+  /** 项目内已使用的分类（筛选/编辑下拉用） */
+  async listScriptCategories(projectId: number): Promise<string[]> {
+    const res = (await request.get(`${base(projectId)}/scripts/categories`)) as any
+    return res?.data?.items ?? []
   },
 
   createScript(projectId: number, body: AppScriptCreate) {

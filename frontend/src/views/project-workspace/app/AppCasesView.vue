@@ -37,6 +37,17 @@ const keyword = ref('')
 const platformFilter = ref('')
 /** 批量删除选中的用例 ID */
 const selectedIds = ref<number[]>([])
+/** 分类过滤 + 已有分类（筛选/编辑下拉用） */
+const categoryFilter = ref('')
+const categories = ref<string[]>([])
+
+async function loadCategories() {
+  try {
+    categories.value = await appTestApi.listScriptCategories(projectId.value)
+  } catch {
+    categories.value = []
+  }
+}
 
 function onSelectionChange(rows: AppScript[]) {
   selectedIds.value = rows.map((r) => r.id)
@@ -59,6 +70,7 @@ async function handleBatchDelete() {
     ElMessage.success(`已删除 ${d.deleted ?? 0} 条用例`)
     selectedIds.value = []
     await load()
+void loadCategories()
   } catch {
     /* 拦截器已提示 */
   }
@@ -70,6 +82,7 @@ async function load() {
     const res = await appTestApi.listScripts(projectId.value, {
       keyword: keyword.value || undefined,
       platform: platformFilter.value || undefined,
+      category: categoryFilter.value || undefined,
       page: page.value,
       page_size: pageSize.value,
     })
@@ -101,6 +114,7 @@ const form = ref({
   name: '',
   platform: 'android',
   target_app: '',
+  category: '',
   status: 'active',
   yaml_content: '',
 })
@@ -177,6 +191,7 @@ function openCreate() {
     name: '',
     platform: 'android',
     target_app: '',
+    category: '',
     status: 'active',
     yaml_content: YAML_TEMPLATE,
   }
@@ -189,6 +204,7 @@ function openEdit(s: AppScript) {
     name: s.name,
     platform: s.platform || 'android',
     target_app: s.target_app || '',
+    category: s.category || '',
     status: s.status,
     yaml_content: s.yaml_content,
   }
@@ -210,6 +226,7 @@ async function saveScript() {
       name: form.value.name.trim(),
       platform: form.value.platform,
       target_app: form.value.target_app.trim() || undefined,
+      category: form.value.category.trim() || null,
       status: form.value.status as AppScript['status'],
       yaml_content: form.value.yaml_content,
     }
@@ -221,7 +238,7 @@ async function saveScript() {
       ElMessage.success('用例已创建')
     }
     editDialog.value = false
-    await load()
+    await Promise.all([load(), loadCategories()])
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -353,6 +370,16 @@ async function confirmRun() {
         <el-option label="鸿蒙" value="harmony" />
         <el-option label="iOS" value="ios" />
       </el-select>
+      <el-select
+        v-model="categoryFilter"
+        class="tb-platform"
+        placeholder="全部分类"
+        clearable
+        filterable
+        @change="((page = 1), load())"
+      >
+        <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
+      </el-select>
       <el-button @click="((page = 1), load())">查询</el-button>
       <el-button
         v-if="canDelete"
@@ -385,6 +412,7 @@ async function confirmRun() {
                   <span class="platform-chip" :class="`is-${row.platform || 'android'}`">
                     {{ PLATFORM_LABEL[row.platform] || row.platform || '安卓' }}
                   </span>
+                  <span v-if="row.category" class="category-chip">{{ row.category }}</span>
                 </div>
                 <div v-if="row.target_app" class="name-sub">{{ row.target_app }}</div>
               </div>
@@ -459,6 +487,17 @@ async function confirmRun() {
             <el-option label="iOS" value="ios" />
           </el-select>
           <el-input v-model="form.target_app" placeholder="目标应用（可选）" class="ef-app" />
+          <el-select
+            v-model="form.category"
+            class="ef-category"
+            placeholder="分类（可选）"
+            clearable
+            filterable
+            allow-create
+            default-first-option
+          >
+            <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
+          </el-select>
           <el-select v-model="form.status" class="ef-status">
             <el-option label="启用" value="active" />
             <el-option label="草稿" value="draft" />
@@ -623,6 +662,19 @@ async function confirmRun() {
 .ef-platform { width: 100px; }
 .ef-app { width: 180px; }
 .ef-status { width: 110px; }
+.ef-category { width: 150px; }
+.category-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  line-height: 18px;
+  vertical-align: 1px;
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+  border: 1px solid var(--border-light);
+}
 .ef-label {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
