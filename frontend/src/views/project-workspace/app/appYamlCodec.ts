@@ -27,6 +27,7 @@ export type AppActionKind =
   | 'aiScroll'
   | 'aiKeyboardPress'
   | 'aiInput'
+  | 'aiAct'
   | 'Swipe'
   | 'PullGesture'
   | 'KeyboardPress'
@@ -49,6 +50,8 @@ export interface ActionMeta {
   form: StepForm
   /** 该动作的一句话说明（块编辑器提示用） */
   hint: string
+  /** 定位输入框占位文案（缺省用通用的“定位描述”提示） */
+  placeholder?: string
   /** 支持平台白名单；缺省=三平台通用。调色板按脚本 platform 过滤 */
   platforms?: AppPlatform[]
 }
@@ -59,6 +62,14 @@ export const ACTION_METAS: ActionMeta[] = [
   { action: 'aiDoubleClick', label: '双击', group: '点击', form: 'locate', hint: '双击目标元素' },
   { action: 'aiLongPress', label: '长按', group: '点击', form: 'locate', hint: '长按目标元素' },
   { action: 'aiInput', label: '输入', group: '输入', form: 'input', hint: '在目标输入框填入文本' },
+  {
+    action: 'aiAct',
+    label: 'AI 动作',
+    group: 'AI 动作',
+    form: 'locate',
+    hint: '用自然语言描述要执行的完整动作，支持“如果…则…”条件描述',
+    placeholder: '动作描述，如：如果出现权限弹窗，点击「允许」；否则继续等待',
+  },
   { action: 'aiKeyboardPress', label: 'AI 按键', group: '输入', form: 'locate', hint: '聚焦目标后按键' },
   { action: 'KeyboardPress', label: '按键', group: '输入', form: 'keyname', hint: '按硬件/软键盘按键（如 Enter）' },
   { action: 'aiScroll', label: '滚动', group: '滚动 / 手势', form: 'locate', hint: '滚动到目标区域' },
@@ -84,6 +95,7 @@ export function metasForPlatform(platform?: string): ActionMeta[] {
 
 const ALL_ACTIONS = new Set<string>(ACTION_METAS.map((m) => m.action))
 const LOCATE_ACTIONS = new Set<AppActionKind>([
+  'aiAct',
   'aiTap',
   'aiDoubleClick',
   'aiLongPress',

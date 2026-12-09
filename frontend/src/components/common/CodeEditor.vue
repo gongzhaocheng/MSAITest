@@ -480,6 +480,13 @@ defineExpose({
       padding: 12px 0;
       min-height: v-bind('props.minHeight');
       caret-color: var(--brand-500);
+      // 防御性：保证内容可被鼠标拖选 / 复制（不受宿主全局 reset 影响）
+      user-select: text;
+      cursor: text;
+
+      &::selection {
+        background: var(--brand-glow-strong);
+      }
     }
 
     .cm-line {

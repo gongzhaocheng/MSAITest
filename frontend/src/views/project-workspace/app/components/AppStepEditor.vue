@@ -98,6 +98,28 @@ function onSourceInput(v: string) {
   emit('update:modelValue', v)
 }
 
+/** 一键复制当前 YAML（比鼠标拖选更省事；非安全上下文回退 execCommand） */
+async function copySource() {
+  const text = source.value || ''
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    ElMessage.success('YAML 已复制')
+  } catch {
+    ElMessage.error('复制失败，请手动选中后 Ctrl+C')
+  }
+}
+
 // ==================== 模式切换 ====================
 function switchMode(next: Mode | string | number | boolean | undefined) {
   const m = next as Mode
@@ -106,7 +128,11 @@ function switchMode(next: Mode | string | number | boolean | undefined) {
     const res = parseYamlToTasks(source.value)
     if (!res.ok) {
       parseError.value = res.reason
-      ElMessage.warning('当前 YAML 含可视化编辑器不支持的结构，请在源码模式编辑')
+      ElMessage.warning(
+        res.reason.startsWith('YAML 语法错误')
+          ? 'YAML 语法有误，请先修正后再切换到可视化'
+          : '当前 YAML 含可视化编辑器不支持的结构，请在源码模式编辑',
+      )
       return // 不切换，radio 依 :model-value 归位
     }
     tasks.value = res.tasks
@@ -158,10 +184,24 @@ function removeTask(idx: number) {
           <i class="i-solar-code-linear se-tabi" />YAML 源码
         </el-radio-button>
       </el-radio-group>
-      <span v-if="mode === 'blocks'" class="se-meta">
-        {{ tasks.length }} 任务 · {{ totalSteps }} 步 · 拖动
-        <i class="i-solar-hamburger-menu-linear se-dragi" /> 排序
-      </span>
+      <div class="se-toolbar-right">
+        <span v-if="readonly" class="se-readonly">只读</span>
+        <span
+          v-if="mode === 'source' && parseError"
+          class="se-note"
+          :title="parseError"
+        >
+          <i class="i-solar-info-circle-bold se-note-icon" />
+          {{ parseError.startsWith('YAML 语法错误') ? 'YAML 语法有误' : '含可视化不支持的步骤' }}
+        </span>
+        <span v-if="mode === 'blocks'" class="se-meta">
+          {{ tasks.length }} 任务 · {{ totalSteps }} 步 · 拖动
+          <i class="i-solar-hamburger-menu-linear se-dragi" /> 排序
+        </span>
+        <el-button v-if="mode === 'source'" size="small" text @click="copySource">
+          <i class="i-solar-copy-linear se-tabi" />复制
+        </el-button>
+      </div>
     </div>
 
     <!-- 可视化块 -->
@@ -226,7 +266,7 @@ function removeTask(idx: number) {
                 v-if="metaOf(step.action).form === 'locate'"
                 v-model="step.locate"
                 size="small"
-                placeholder="定位描述，如：屏幕上的搜索按钮"
+                :placeholder="metaOf(step.action).placeholder || '定位描述，如：屏幕上的搜索按钮'"
                 :disabled="readonly"
                 @input="emitBlocks"
               />
@@ -359,14 +399,6 @@ function removeTask(idx: number) {
 
     <!-- YAML 源码 -->
     <div v-else class="se-source">
-      <el-alert
-        v-if="parseError"
-        :title="`可视化不支持：${parseError}`"
-        type="warning"
-        :closable="false"
-        show-icon
-        class="se-alert"
-      />
       <CodeEditor
         :model-value="source"
         language="yaml"
@@ -395,12 +427,40 @@ function removeTask(idx: number) {
   margin-right: 4px;
   vertical-align: -2px;
 }
+.se-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .se-meta {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+.se-readonly {
+  font-size: var(--font-size-xs);
+  color: var(--text-placeholder);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xs);
+  padding: 1px 6px;
+}
+.se-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  color: var(--color-warning-600, #b45309);
+  cursor: help;
+  max-width: 260px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.se-note-icon {
+  flex-shrink: 0;
 }
 .se-dragi {
   vertical-align: -2px;
@@ -567,8 +627,5 @@ function removeTask(idx: number) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.se-alert {
-  padding: 6px 10px;
 }
 </style>
