@@ -347,14 +347,39 @@ export function useDeviceScreencast(opts: UseDeviceScreencastOptions) {
   }
 
   // ── 坐标映射 ──
+  /**
+   * 记录 canvas 内**实际画面区域**的矩形（而非元素盒子）。
+   *
+   * canvas 以 object-fit: contain 缩放：视频宽高比与元素宽高比不一致时
+   * （典型：横屏游戏 1080×488 塞进受 height clamp 限制的元素），画面会
+   * 上下或左右留黑边。若直接按元素 rect 换算，点击位置会整体偏移/缩放，
+   * 表现为"点了没反应"。这里还原真实的显示区域，黑边内的点击按边界裁剪。
+   */
   function updateCanvasRect() {
     const canvas = canvasRef.value
     if (!canvas) return
     const r = canvas.getBoundingClientRect()
-    canvasRect.left = r.left
-    canvasRect.top = r.top
-    canvasRect.width = r.width
-    canvasRect.height = r.height
+    let left = r.left
+    let top = r.top
+    let width = r.width
+    let height = r.height
+    if (meta.width > 0 && meta.height > 0 && r.width > 0 && r.height > 0) {
+      const bitmapAspect = meta.width / meta.height
+      const elementAspect = r.width / r.height
+      if (bitmapAspect > elementAspect) {
+        // 视频比元素更宽：宽度撑满，上下留黑边
+        height = r.width / bitmapAspect
+        top = r.top + (r.height - height) / 2
+      } else if (bitmapAspect < elementAspect) {
+        // 视频比元素更高：高度撑满，左右留黑边
+        width = r.height * bitmapAspect
+        left = r.left + (r.width - width) / 2
+      }
+    }
+    canvasRect.left = left
+    canvasRect.top = top
+    canvasRect.width = width
+    canvasRect.height = height
   }
 
   function toDevicePoint(clientX: number, clientY: number): { x: number; y: number } | null {
