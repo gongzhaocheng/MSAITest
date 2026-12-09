@@ -2,6 +2,7 @@
 
 from app.schemas.app_test.script import (
     AppExecutionOut,
+    AppScriptBatchDelete,
     AppScriptCreate,
     AppScriptOut,
     AppScriptUpdate,
@@ -23,6 +24,7 @@ from app.schemas.app_test.suite import (
 )
 
 __all__ = [
+    "AppScriptBatchDelete",
     "AppScriptCreate",
     "AppScriptUpdate",
     "AppScriptOut",

@@ -33,6 +33,7 @@ from app.crud.app_test import crud_app_execution, crud_app_script
 from app.models.auth.user import User
 from app.schemas.app_test import (
     AppExecutionOut,
+    AppScriptBatchDelete,
     AppScriptCreate,
     AppScriptOut,
     AppScriptUpdate,
@@ -358,6 +359,34 @@ async def delete_script(
     )
     await crud_app_script.remove(db, script)
     return success_response(data={"deleted": True}, message="用例已删除")
+
+
+@router.post(
+    "/batch-delete",
+    summary="批量删除用例",
+    response_model=ResponseModel[dict],
+)
+async def batch_delete_scripts(
+    project_id: int,
+    body: AppScriptBatchDelete,
+    db: Annotated[AsyncSession, Depends(deps.get_db)],
+    current_user: Annotated[User, Depends(deps.require_permission("app_test:delete"))],
+):
+    """按 ID 批量删除（仅本项目；不存在/跨项目的 ID 计入 missing，不报错）。"""
+    await require_project_access(db, project_id, current_user.id)
+    deleted = 0
+    missing: list[int] = []
+    for script_id in dict.fromkeys(body.ids):
+        script = await crud_app_script.get_in_project(db, project_id, script_id)
+        if script is None:
+            missing.append(script_id)
+            continue
+        await crud_app_script.remove(db, script)
+        deleted += 1
+    return success_response(
+        data={"deleted": deleted, "missing": missing},
+        message=f"已删除 {deleted} 条用例",
+    )
 
 
 # ==================== 回放提交 ====================

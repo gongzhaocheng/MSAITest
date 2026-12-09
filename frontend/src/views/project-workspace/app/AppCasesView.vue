@@ -35,6 +35,34 @@ const pageSize = ref(20)
 const keyword = ref('')
 /** 平台(系统)过滤:'' = 全部 */
 const platformFilter = ref('')
+/** 批量删除选中的用例 ID */
+const selectedIds = ref<number[]>([])
+
+function onSelectionChange(rows: AppScript[]) {
+  selectedIds.value = rows.map((r) => r.id)
+}
+
+async function handleBatchDelete() {
+  if (!selectedIds.value.length) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除选中的 ${selectedIds.value.length} 条用例吗？删除后不可恢复。`,
+      '批量删除',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = (await appTestApi.batchDeleteScripts(projectId.value, selectedIds.value)) as any
+    const d = res?.data ?? {}
+    ElMessage.success(`已删除 ${d.deleted ?? 0} 条用例`)
+    selectedIds.value = []
+    await load()
+  } catch {
+    /* 拦截器已提示 */
+  }
+}
 
 async function load() {
   loading.value = true
@@ -47,6 +75,7 @@ async function load() {
     })
     scripts.value = res.items
     total.value = res.total
+    selectedIds.value = []
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -325,10 +354,27 @@ async function confirmRun() {
         <el-option label="iOS" value="ios" />
       </el-select>
       <el-button @click="((page = 1), load())">查询</el-button>
+      <el-button
+        v-if="canDelete"
+        type="danger"
+        plain
+        :disabled="!selectedIds.length"
+        @click="handleBatchDelete"
+      >
+        <i class="i-solar-trash-bin-trash-linear btn-icon-sm" />批量删除
+        <span v-if="selectedIds.length">（{{ selectedIds.length }}）</span>
+      </el-button>
     </div>
 
     <AppSectionCard>
-      <el-table v-loading="loading" :data="scripts" class="cases-table">
+      <el-table
+        v-loading="loading"
+        :data="scripts"
+        class="cases-table"
+        row-key="id"
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column v-if="canDelete" type="selection" width="46" />
         <el-table-column label="用例名称" min-width="220">
           <template #default="{ row }">
             <div class="cell-name">

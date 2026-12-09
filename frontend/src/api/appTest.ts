@@ -234,6 +234,11 @@ export const appTestApi = {
     return request.post(`${base(projectId)}/scripts/ai-import`, fd, { timeout: 300000 })
   },
 
+  /** 批量删除用例 */
+  batchDeleteScripts(projectId: number, ids: number[]) {
+    return request.post(`${base(projectId)}/scripts/batch-delete`, { ids })
+  },
+
   /** 直接导入 YAML 文件：每个 task 生成一条用例（不调用大模型） */
   yamlImportScripts(projectId: number, file: File, platform = 'android') {
     const fd = new FormData()

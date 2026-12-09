@@ -35,6 +35,12 @@ class AppScriptUpdate(BaseModel):
     status: Optional[str] = Field(None, description="draft/active/disabled")
 
 
+class AppScriptBatchDelete(BaseModel):
+    """批量删除用例请求"""
+
+    ids: list[int] = Field(..., min_length=1, max_length=200, description="用例 ID 列表")
+
+
 class AppScriptOut(BaseModel):
     """用例响应"""
 
