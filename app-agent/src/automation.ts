@@ -216,6 +216,21 @@ export function trimErrorMessage(raw: string): string {
 }
 
 /**
+ * 模型行为类错误补充可操作建议（不改原错误主体）：
+ * 规划器产出了无效的“重新执行步骤N”时，通常是 aiAct 指令里塞了多分支/长等待。
+ */
+export function withActionableHint(msg: string): string {
+  if (/NodeExecutionError|TASK_EXECUTION_FAILED|未提供步骤|re-?execute step/i.test(msg)) {
+    return (
+      msg +
+      "\n提示：该错误通常由 aiAct 指令包含多个分支或长等待导致（规划器引用了不存在的步骤）。" +
+      "建议把 aiAct 拆成单一动作，界面就绪改用 aiWaitFor 等待。"
+    );
+  }
+  return msg;
+}
+
+/**
  * 回 Home 锚定起点（探索/回放前，best-effort）。
  *
  * 联调实证之一：探索把设备停在目标页，回放验证从"当前屏"起跑首步定位必失败。
@@ -355,9 +370,9 @@ export class AutomationSession {
       const { result } = await agent.runYaml(yaml);
       return { status: 'ok', result };
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      log('warn', 'runYaml 失败/被终止', { session: this.sessionId, error });
-      return { status: 'error', error };
+      const raw = err instanceof Error ? err.message : String(err);
+      log('warn', 'runYaml 失败/被终止', { session: this.sessionId, error: raw });
+      return { status: 'error', error: withActionableHint(trimErrorMessage(raw)) };
     }
   }
 
@@ -388,7 +403,7 @@ export class AutomationSession {
       // 兜底会捞到上一步的轨迹造成草稿重复。recoverSteps 只配对 finished 动作，
       // 失败/中断的尾动作天然被排除。
       const steps = aborted ? [] : recoverSteps(this.lastDump);
-      const error = trimErrorMessage(raw);
+      const error = withActionableHint(trimErrorMessage(raw));
       pushProgress(this.progress, aborted ? 'info' : 'error', aborted ? '已取消' : error);
       return {
         status: 'error',
