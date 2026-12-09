@@ -8,6 +8,7 @@ YAML flow 存进来；执行记录列表也挂本前缀（经 script 归属项�
 require_project_access（项目二元门禁）+ 归属断言（防 IDOR，同 web_test 先例）。
 """
 
+from pathlib import Path
 from typing import Annotated, Optional
 
 from fastapi import (
@@ -210,6 +211,89 @@ async def ai_import_scripts(
             f"已生成 {created} 条 App 用例"
             + (f"，其中 {degraded} 条为降级模板" if degraded else "")
         ),
+    )
+
+
+@router.post(
+    "/yaml-import",
+    summary="导入 YAML 文件：每个 task 生成一条 App 用例",
+)
+async def yaml_import_scripts(
+    project_id: int,
+    db: Annotated[AsyncSession, Depends(deps.get_db)],
+    current_user: Annotated[User, Depends(deps.require_permission("app_test:create"))],
+    file: Annotated[UploadFile, File(description="YAML（.yaml/.yml）")],
+    platform: Annotated[str, Form()] = "android",
+    status: Annotated[str, Form()] = "active",
+):
+    """直接导入 Midscene YAML：不调用大模型，按 task 拆分成用例（UTF-8，≤2MB）。"""
+    await require_project_access(db, project_id, current_user.id)
+    if platform not in _ALLOWED_PLATFORM:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="platform 只支持 android/harmony/ios"
+        )
+    if status not in _ALLOWED_STATUS:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="status 只支持 draft/active/disabled"
+        )
+    filename = (file.filename or "").lower()
+    if not filename.endswith((".yaml", ".yml")):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="仅支持 .yaml/.yml 文件")
+    raw = await file.read()
+    if len(raw) > 2 * 1024 * 1024:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="文件超过 2MB")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="文件需为 UTF-8 编码"
+        ) from None
+
+    fallback = Path(filename).stem or "导入用例"
+    try:
+        items = yaml_generator.parse_yaml_import(text, fallback_name=fallback)
+    except yaml_generator.YamlImportError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    existing, _ = await crud_app_script.get_list(db, project_id, skip=0, limit=1000)
+    used = {s.name for s in existing}
+    created = 0
+    names: list[str] = []
+    errors: list[str] = []
+    for item in items:
+        base = item["name"]
+        name = base
+        n = 2
+        while name in used:
+            name = f"{base} ({n})"
+            n += 1
+        used.add(name)
+        try:
+            await crud_app_script.create(
+                db,
+                project_id=project_id,
+                name=name,
+                yaml_content=item["yaml"],
+                platform=platform,
+                target_app=None,
+                description="YAML 文件导入",
+                status=status,
+                created_by=current_user.id,
+            )
+            created += 1
+            names.append(name)
+        except Exception as exc:  # noqa: BLE001 —— 单条失败不影响整批
+            errors.append(f"{name}: {exc}")
+
+    return success_response(
+        data={
+            "total": len(items),
+            "created": created,
+            "failed": len(errors),
+            "names": names[:20],
+            "errors": errors[:10],
+        },
+        message=f"已导入 {created} 条 App 用例",
     )
 
 

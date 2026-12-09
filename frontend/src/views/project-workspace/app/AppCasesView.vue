@@ -81,6 +81,8 @@ const saving = ref(false)
 const aiDialog = ref(false)
 const aiFile = ref<File | null>(null)
 const aiImporting = ref(false)
+/** 选中 YAML 文件时直接导入（不调用大模型） */
+const aiIsYaml = computed(() => /\.ya?ml$/i.test(aiFile.value?.name || ''))
 const aiTargetApp = ref('')
 const aiResult = ref<null | { created: number; degraded: number; failed: number; errors: string[] }>(null)
 
@@ -100,6 +102,19 @@ async function startAiImport() {
   if (!aiFile.value || aiImporting.value) return
   aiImporting.value = true
   try {
+    if (aiIsYaml.value) {
+      const yamlRes = (await appTestApi.yamlImportScripts(projectId.value, aiFile.value)) as any
+      const yd = yamlRes?.data ?? {}
+      aiResult.value = {
+        created: yd.created ?? 0,
+        degraded: 0,
+        failed: yd.failed ?? 0,
+        errors: yd.errors ?? [],
+      }
+      ElMessage.success(`已导入 ${aiResult.value.created} 条 App 用例`)
+      await load()
+      return
+    }
     const res = (await appTestApi.aiImportScripts(
       projectId.value,
       aiFile.value,
@@ -456,19 +471,25 @@ async function confirmRun() {
         drag
         :auto-upload="false"
         :limit="1"
-        accept=".xlsx"
+        accept=".xlsx,.xlsm,.yaml,.yml"
         :on-change="onAiFileChange"
         :on-remove="onAiFileRemove"
       >
         <i class="i-solar-magic-stick-3-bold ai-upload-icon" />
-        <div class="el-upload__text">将 Excel 拖到此处，或 <em>点击选择文件</em></div>
+        <div class="el-upload__text">将 Excel / YAML 拖到此处，或 <em>点击选择文件</em></div>
       </el-upload>
       <div class="ai-tip">
-        读取「用例编号 / 模块 / 测试内容」列，逐条调用大模型生成 Midscene YAML（弹窗类操作自动写成条件式）。
-        单次最多 60 条，生成约需 1-3 分钟；结构不合规的行会降级为单 aiAct 用例。
+        <template v-if="aiIsYaml">
+          直接导入 Midscene YAML（不调用大模型）：文件内每个 task 生成一条用例，动作按 YAML 原样保存；
+          需 UTF-8 编码、≤2MB。
+        </template>
+        <template v-else>
+          读取「用例编号 / 模块 / 测试内容」列，逐条调用大模型生成 Midscene YAML（弹窗类操作自动写成条件式）。
+          单次最多 60 条，生成约需 1-3 分钟；结构不合规的行会降级为单 aiAct 用例。
+        </template>
       </div>
       <el-form label-width="110px" style="margin-top: 12px">
-        <el-form-item label="目标应用包名">
+        <el-form-item v-if="!aiIsYaml" label="目标应用包名">
           <el-input
             v-model="aiTargetApp"
             placeholder="如 com.ea.simcitymobile.huawei（生成 launch 步骤用）"
@@ -478,8 +499,11 @@ async function confirmRun() {
       </el-form>
       <div v-if="aiResult" class="ai-result">
         <p>
-          生成完成：新增 <b>{{ aiResult.created }}</b> 条，降级模板
-          <b>{{ aiResult.degraded }}</b> 条，失败 <b>{{ aiResult.failed }}</b> 条
+          {{ aiIsYaml ? '导入完成' : '生成完成' }}：新增 <b>{{ aiResult.created }}</b> 条
+          <template v-if="!aiIsYaml">
+            ，降级模板 <b>{{ aiResult.degraded }}</b> 条
+          </template>
+          ，失败 <b>{{ aiResult.failed }}</b> 条
         </p>
         <div v-if="aiResult.errors.length" class="ai-errors">
           <p v-for="(e, i) in aiResult.errors" :key="i">{{ e }}</p>
@@ -488,7 +512,7 @@ async function confirmRun() {
       <template #footer>
         <el-button @click="aiDialog = false">取消</el-button>
         <el-button type="primary" :loading="aiImporting" :disabled="!aiFile" @click="startAiImport">
-          {{ aiImporting ? '生成中（1-3分钟）' : '开始生成' }}
+          {{ aiIsYaml ? (aiImporting ? '导入中…' : '导入 YAML') : (aiImporting ? '生成中（1-3分钟）' : '开始生成') }}
         </el-button>
       </template>
     </el-dialog>

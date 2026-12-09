@@ -234,6 +234,14 @@ export const appTestApi = {
     return request.post(`${base(projectId)}/scripts/ai-import`, fd, { timeout: 300000 })
   },
 
+  /** 直接导入 YAML 文件：每个 task 生成一条用例（不调用大模型） */
+  yamlImportScripts(projectId: number, file: File, platform = 'android') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('platform', platform)
+    return request.post(`${base(projectId)}/scripts/yaml-import`, fd, { timeout: 60000 })
+  },
+
   async getScript(projectId: number, scriptId: number): Promise<AppScript> {
     const res = (await request.get(`${base(projectId)}/scripts/${scriptId}`)) as any
     return res?.data

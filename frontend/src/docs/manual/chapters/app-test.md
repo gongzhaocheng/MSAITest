@@ -285,9 +285,9 @@ back, home, pullGesture, keyboardPress
 - 源码模式可自由选中、复制、编辑，工具栏提供 **复制** 一键复制整段 YAML；
 - 只读账号（无 `app_test:edit` 权限）打开时工具栏显示 **只读** 标记。
 
-## 9. 智能导入 App 用例 Excel
+## 9. 智能导入 App 用例（Excel / YAML）
 
-进入 **测试用例**，点击 **智能导入**，上传 `.xlsx` 文件。
+进入 **测试用例**，点击 **智能导入**，上传 `.xlsx` 或 `.yaml/.yml` 文件。
 
 ### 9.1 可识别列
 
@@ -317,7 +317,31 @@ Excel 前 10 行定位表头
 - 返回结果会显示新增、降级模板和失败数量。
 - 降级用例只包含“启动 + 一段 aiAct”，可执行但精确度较低，必须人工检查。
 
-### 9.3 导入后必须做什么
+### 9.3 直接导入 YAML 文件
+
+选择 `.yaml / .yml` 文件时走直接导入（**不调用大模型**）：
+
+- 文件内每个 `task` 生成一条用例，名称取 `task.name`（缺省用“文件名-序号”）；
+- 动作按 YAML 原样保存，支持 `launch / aiAct / aiWaitFor / aiAssert / aiTap / aiInput /
+  aiScroll / aiDoubleClick / aiLongPress / sleep / 系统键 / multiTouchTap` 等；
+- 文件需 UTF-8 编码、不超过 2MB。
+
+示例：
+
+```yaml
+tasks:
+  - name: 打开设置并调节音量
+    flow:
+      - launch: "com.android.settings"
+      - aiWaitFor: "设置主界面加载完成"
+        timeout: 60000
+      - aiTap: "声音与振动"
+      - sleep: 800
+```
+
+结构或动作不合法时会返回具体位置（如“第 2 个 task 第 3 步动作不支持：xxx”），整批不导入。
+
+### 9.4 导入后必须做什么
 
 1. 抽查生成的 YAML，确认 `launch` 包名正确。
 2. 检查弹窗步骤是否条件化。

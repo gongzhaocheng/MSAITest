@@ -24,6 +24,29 @@ _ALLOWED_ACTIONS = {
     "back", "home", "pullGesture", "keyboardPress",
 }
 
+# 用户上传 YAML 直接导入时允许的动作（比 AI 生成白名单更宽：含系统键、断言、
+# 双击/长按与平台扩展的 multiTouchTap）
+_DIRECT_IMPORT_ACTIONS = _ALLOWED_ACTIONS | {
+    "aiAssert",
+    "aiDoubleClick",
+    "aiLongPress",
+    "aiKeyboardPress",
+    "Swipe",
+    "PullGesture",
+    "KeyboardPress",
+    "AndroidHomeButton",
+    "AndroidBackButton",
+    "AndroidRecentAppsButton",
+    "IOSHomeButton",
+    "multiTouchTap",
+}
+
+# 允许带同级字段的动作（其余动作必须单键）
+_STEP_EXTRA_KEYS = {
+    "aiInput": {"value"},
+    "aiWaitFor": {"timeout"},
+}
+
 MAX_ROWS = 60
 BATCH_SIZE = 8
 DEFAULT_TARGET = "com.ea.simcitymobile.huawei"
@@ -147,6 +170,52 @@ def validate_yaml(text: str) -> bool:
             if next(iter(step)) not in _ALLOWED_ACTIONS:
                 return False
     return True
+
+
+class YamlImportError(ValueError):
+    """直接导入 YAML 的结构/动作错误（接口原样回给前端）。"""
+
+
+def parse_yaml_import(text: str, fallback_name: str = "导入用例") -> list[dict[str, str]]:
+    """解析用户上传的 Midscene YAML：每个 task 生成一条用例。
+
+    返回 [{"name": ..., "yaml": ...}]；结构或动作不合法抛 YamlImportError。
+    多 task 文件按 task 拆分，保证一条用例对应一个可独立回放的 tasks 段。
+    """
+    try:
+        data = yaml.safe_load(text)
+    except Exception as exc:  # noqa: BLE001 —— 解析错误统一转成可读提示
+        raise YamlImportError(f"YAML 解析失败：{exc}") from exc
+    if not isinstance(data, dict):
+        raise YamlImportError("YAML 顶层必须是对象（需包含 tasks 列表）")
+    tasks = data.get("tasks")
+    if not isinstance(tasks, list) or not tasks:
+        raise YamlImportError("YAML 缺少非空的 tasks 列表")
+    items: list[dict[str, str]] = []
+    for ti, task in enumerate(tasks, start=1):
+        if not isinstance(task, dict):
+            raise YamlImportError(f"第 {ti} 个 task 不是对象")
+        flow = task.get("flow")
+        if not isinstance(flow, list) or not flow:
+            raise YamlImportError(f"第 {ti} 个 task 缺少非空的 flow")
+        for si, step in enumerate(flow, start=1):
+            if not isinstance(step, dict) or not step:
+                raise YamlImportError(f"第 {ti} 个 task 第 {si} 步不是对象")
+            keys = list(step.keys())
+            action = next((k for k in keys if k in _DIRECT_IMPORT_ACTIONS), None)
+            if action is None:
+                raise YamlImportError(f"第 {ti} 个 task 第 {si} 步动作不支持：{keys[0]}")
+            extra = set(keys) - {action}
+            allowed_extra = _STEP_EXTRA_KEYS.get(action, set())
+            if extra - allowed_extra:
+                bad = ", ".join(sorted(str(k) for k in extra - allowed_extra))
+                raise YamlImportError(f"第 {ti} 个 task 第 {si} 步存在不支持的字段：{bad}")
+        name = str(task.get("name") or "").strip() or f"{fallback_name}-{ti}"
+        yaml_text = yaml.safe_dump(
+            {"tasks": [task]}, allow_unicode=True, sort_keys=False
+        )
+        items.append({"name": name[:128], "yaml": yaml_text})
+    return items
 
 
 def normalize_flow(text: str, target_app: str) -> str:
