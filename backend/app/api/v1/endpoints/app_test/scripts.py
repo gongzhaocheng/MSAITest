@@ -229,7 +229,7 @@ async def yaml_import_scripts(
     current_user: Annotated[User, Depends(deps.require_permission("app_test:create"))],
     file: Annotated[UploadFile, File(description="YAML（.yaml/.yml）")],
     platform: Annotated[str, Form()] = "android",
-    status: Annotated[str, Form()] = "active",
+    status_value: Annotated[str, Form(alias="status")] = "active",
 ):
     """直接导入 Midscene YAML：不调用大模型，按 task 拆分成用例（UTF-8，≤2MB）。"""
     await require_project_access(db, project_id, current_user.id)
@@ -237,7 +237,7 @@ async def yaml_import_scripts(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail="platform 只支持 android/harmony/ios"
         )
-    if status not in _ALLOWED_STATUS:
+    if status_value not in _ALLOWED_STATUS:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail="status 只支持 draft/active/disabled"
         )
@@ -282,7 +282,7 @@ async def yaml_import_scripts(
                 platform=platform,
                 target_app=None,
                 description="YAML 文件导入",
-                status=status,
+                status=status_value,
                 created_by=current_user.id,
             )
             created += 1

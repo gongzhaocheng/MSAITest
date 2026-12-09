@@ -54,6 +54,20 @@ tasks:
     assert len(items) == 1
 
 
+def test_midscene_native_actions_allowed() -> None:
+    text = """
+tasks:
+  - name: 原生动作
+    flow:
+      - runAdbShell: "pm list packages com.android.settings"
+      - javascript: "return 1"
+      - aiWaitFor: "界面就绪"
+        timeout: 1000
+"""
+    items = parse_yaml_import(text)
+    assert len(items) == 1
+
+
 @pytest.mark.parametrize(
     ("text", "match"),
     [

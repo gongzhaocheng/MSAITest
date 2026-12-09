@@ -39,6 +39,13 @@ _DIRECT_IMPORT_ACTIONS = _ALLOWED_ACTIONS | {
     "AndroidRecentAppsButton",
     "IOSHomeButton",
     "multiTouchTap",
+    # Midscene 原生 YAML/节点动作
+    "runAdbShell",
+    "javascript",
+    "runGherkinScenario",
+    "logScreenshot",
+    "ai",
+    "aiAction",
 }
 
 # 允许带同级字段的动作（其余动作必须单键）
