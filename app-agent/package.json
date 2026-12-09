@@ -13,10 +13,10 @@
     "test": "node --import tsx --test test/frames.test.ts test/devices.test.ts test/hdc_devices.test.ts test/ios_devices.test.ts test/scrcpy.test.ts test/scrcpy_dataplane.test.ts test/scrcpy_manager.test.ts test/harmony_cast.test.ts test/apk.test.ts test/recover.test.ts test/automation_manager.test.ts test/trim_error.test.ts test/automation_progress.test.ts test/manual_record.test.ts test/report_cleaner.test.ts test/wda.test.ts test/ios_cast.test.ts test/device_touch.test.ts test/config.test.ts"
   },
   "dependencies": {
-    "@midscene/android": "^1.10.0",
-    "@midscene/core": "^1.10.0",
-    "@midscene/harmony": "^1.10.2",
-    "@midscene/ios": "^1.10.2",
+    "@midscene/android": "^1.19.1",
+    "@midscene/core": "^1.19.1",
+    "@midscene/harmony": "^1.19.1",
+    "@midscene/ios": "^1.19.1",
     "@yume-chan/scrcpy": "^2.3.0",
     "@yume-chan/stream-extra": "^2.6.1",
     "hdckit": "^0.12.1",
