@@ -67,6 +67,7 @@ async def submit_explore(
             "app_hint": (body.app_hint or "").strip(),
             "verify": body.verify,
             "suggest_asserts": body.suggest_asserts,
+            "cycle_limit": body.cycle_limit,
         },
         biz_ref_type="app_explore",
     )

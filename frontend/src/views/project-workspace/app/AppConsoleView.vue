@@ -354,6 +354,8 @@ const exploreName = ref('')
 const appHint = ref('')
 const optVerify = ref(true)
 const optAsserts = ref(true)
+/** 单段重规划轮数上限：12 标准 / 20 增强 / 30 复杂（长流程用更高值，模型成本随之上升） */
+const exploreCycleLimit = ref(20)
 const exploreStatus = ref<ExploreStatus>('idle')
 const exploreTaskId = ref<number | null>(null)
 const exploreStage = ref('')
@@ -398,6 +400,7 @@ async function submitExplore() {
       app_hint: appHint.value.trim() || undefined,
       verify: optVerify.value,
       suggest_asserts: optAsserts.value,
+      cycle_limit: exploreCycleLimit.value,
     })
     exploreTaskId.value = task_id
     watchExplore(task_id)
@@ -692,6 +695,19 @@ function stepChipText(s: RecoveredStep): string {
             <div class="opt-switches">
               <el-checkbox v-model="optVerify" :disabled="exploring">回放验证</el-checkbox>
               <el-checkbox v-model="optAsserts" :disabled="exploring">断言建议</el-checkbox>
+              <el-tooltip
+                content="单段 AI 重规划轮数上限：越高越能处理复杂流程，模型调用成本也越高"
+                placement="top"
+              >
+                <span class="opt-cycle">
+                  轮数
+                  <el-select v-model="exploreCycleLimit" :disabled="exploring" size="small">
+                    <el-option :value="12" label="12 标准" />
+                    <el-option :value="20" label="20 增强" />
+                    <el-option :value="30" label="30 复杂" />
+                  </el-select>
+                </span>
+              </el-tooltip>
             </div>
             <div class="cmd-btns">
               <el-button v-if="exploring" size="small" @click="cancelExplore">
@@ -1038,6 +1054,8 @@ function stepChipText(s: RecoveredStep): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .cmd-hint {
   font-size: var(--font-size-xs);
@@ -1211,7 +1229,18 @@ function stepChipText(s: RecoveredStep): string {
 .opt-switches {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+.opt-cycle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  :deep(.el-select) {
+    width: 104px;
+  }
 }
 .empty-sub {
   font-size: var(--font-size-xs);

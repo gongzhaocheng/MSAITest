@@ -112,6 +112,8 @@ export interface ExploreRequest {
   app_hint?: string
   verify?: boolean
   suggest_asserts?: boolean
+  /** 单段重规划轮数上限（4-30，缺省 20）；越高越能处理长流程，模型成本也越高 */
+  cycle_limit?: number
 }
 
 /** 探索任务最终结果（ai_task result_summary） */

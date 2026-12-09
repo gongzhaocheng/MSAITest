@@ -21,6 +21,7 @@ verify_status 记进结果由前端呈现。kind=app_exec → app_tasks 独立�
 """
 
 import asyncio
+import os
 import time
 from typing import Any, Optional, TypedDict
 
@@ -29,10 +30,41 @@ from app.ai_core.runtime.context import TaskContext
 from app.ai_core.runtime.registry import TaskSpec, register
 from app.db.session import async_session_maker
 
-# 探索/验证 RPC 超时（上限对齐网关 MAX_RPC_TIMEOUT_MS=300s）
-EXPLORE_RPC_TIMEOUT_MS = 300_000
+# 探索/验证 RPC 超时：单段 20 轮 × 实测 ~14s/轮 ≈ 280s，30 轮 ≈ 420s，
+# 留出余量取 600s（网关 MAX_RPC_TIMEOUT_MS=1800s、Celery 任务上限 3600s 均放得下）
+EXPLORE_RPC_TIMEOUT_MS = 600_000
 # 单句 aiAct 最大重规划轮数（成本闸门 G3：一轮≈一次 VL 调用）
-_DEFAULT_CYCLE_LIMIT = 12
+# 缺省 20：12 轮对长流程（如游戏新手指引）不够；可用环境变量
+# APP_EXPLORE_CYCLE_LIMIT / MIDSCENE_REPLANNING_CYCLE_LIMIT 覆盖，
+# 前端探索面板也可按任务传入 cycle_limit（4-30）。
+_DEFAULT_CYCLE_LIMIT = 20
+_MIN_CYCLE_LIMIT = 4
+_MAX_CYCLE_LIMIT = 30
+
+
+def _env_cycle_limit() -> int:
+    """重规划轮数缺省值：环境变量优先（可直接对齐 Midscene 官方变量名）。"""
+    raw = os.getenv("APP_EXPLORE_CYCLE_LIMIT") or os.getenv(
+        "MIDSCENE_REPLANNING_CYCLE_LIMIT"
+    )
+    if not raw:
+        return _DEFAULT_CYCLE_LIMIT
+    try:
+        return max(_MIN_CYCLE_LIMIT, min(_MAX_CYCLE_LIMIT, int(raw)))
+    except ValueError:
+        return _DEFAULT_CYCLE_LIMIT
+
+
+def _humanize_step_error(err: str, limit: int) -> str:
+    """Midscene 的轮数上限报错是长串英文，换成可操作的中文提示。"""
+    if "exceeding the limit" in err or "replanningCycleLimit" in err:
+        return (
+            f"单段内重规划达到上限（{limit} 轮）仍未完成目标。"
+            "建议把探索目标拆成更小的步骤，或在探索面板调高「轮数上限」后重试。"
+        )
+    return err
+
+
 _CANCEL_POLL_S = 2
 _RENEW_EVERY_POLLS = 5  # 2s × 5 = 10s 续一次锁
 
@@ -178,14 +210,14 @@ async def _suggest_asserts(user_id: int, goal: str, steps: list, summary: str) -
     return await _ask_json_array(user_id, prompt, max_items=3)
 
 
-# 分段探索上限：8 段 × 每段 12 轮 ≈ 96 动作容量；每段独立 RPC 各享 300s
+# 分段探索上限：8 段 × 每段 20 轮 ≈ 160 动作容量；每段独立 RPC 各享 600s
 _MAX_SEGMENTS = 8
 
 
 async def _decompose_goal(user_id: int, goal: str, app_hint: str) -> list[str]:
     """复杂目标 → 顺序执行段（1-8 句）。
 
-    单次 aiAct 受"重规划轮数 × 单 RPC 300s"双重上限约束，复杂目标必须分段：
+    单次 aiAct 受"重规划轮数 × 单 RPC 600s"双重上限约束，复杂目标必须分段：
     每段一次 aiAct（独立轮数预算 + 独立 RPC 超时），段间设备状态自然衔接。
     缺 TEXT 配置 / 解析失败 → 回退单段（等价旧行为，探索不因此失败）。
     """
@@ -296,7 +328,10 @@ def build_graph(params: dict, ctx: TaskContext) -> Any:
         goal = state["goal"].strip()
         verify = state.get("verify", True)
         want_asserts = state.get("suggest_asserts", True)
-        cycle_limit = max(4, min(20, state.get("cycle_limit") or _DEFAULT_CYCLE_LIMIT))
+        cycle_limit = max(
+            _MIN_CYCLE_LIMIT,
+            min(_MAX_CYCLE_LIMIT, state.get("cycle_limit") or _env_cycle_limit()),
+        )
         session_id = f"explore-{ctx.task_id}"
 
         # ── 1/5 准备：设备 / 模型 ──
@@ -335,8 +370,8 @@ def build_graph(params: dict, ctx: TaskContext) -> Any:
         cancelled = False
         try:
             # ── 2/5 探索执行（分段：复杂目标先分解，逐段 aiAct）──
-            # 单段受"重规划轮数 × 单 RPC 300s"双重上限，分段后每段独享预算：
-            # 8 段 × 12 轮 ≈ 96 动作容量。段间设备状态自然衔接，仅首段回桌面锚定。
+            # 单段受"重规划轮数 × 单 RPC 600s"双重上限，分段后每段独享预算：
+            # 8 段 × 20 轮 ≈ 160 动作容量。段间设备状态自然衔接，仅首段回桌面锚定。
             ctx.stage("自动探索", index=2, total=5)
             ctx.progress(12)
             segments = await _decompose_goal(ctx.user_id, goal, state.get("app_hint") or "")
@@ -373,8 +408,9 @@ def build_graph(params: dict, ctx: TaskContext) -> Any:
                 if cancelled:
                     return {"error": seg_error, "steps_count": len(steps), "asserts": []}
                 if result is None or result.get("status") != "ok":
-                    seg_error = str(
-                        seg_error or (result or {}).get("error") or "未知错误"
+                    seg_error = _humanize_step_error(
+                        str(seg_error or (result or {}).get("error") or "未知错误"),
+                        cycle_limit,
                     )
                     if not steps:
                         raise RuntimeError(f"探索执行失败：{seg_error}")
@@ -625,7 +661,7 @@ register(
             "app_hint": params.get("app_hint") or "",
             "verify": bool(params.get("verify", True)),
             "suggest_asserts": bool(params.get("suggest_asserts", True)),
-            "cycle_limit": int(params.get("cycle_limit") or _DEFAULT_CYCLE_LIMIT),
+            "cycle_limit": int(params.get("cycle_limit") or _env_cycle_limit()),
         },
         title=lambda params: f"App 探索生成：{str(params.get('goal') or '')[:30]}",
         llm_kind="none",  # VISION 在图内直读（Agent 侧持内存态）；TEXT 惰性加载可缺省

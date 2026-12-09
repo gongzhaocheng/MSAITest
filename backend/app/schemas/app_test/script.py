@@ -141,3 +141,9 @@ class ExploreIn(BaseModel):
     )
     verify: bool = Field(True, description="生成后立即回放验证（通过则用例转 active）")
     suggest_asserts: bool = Field(True, description="用 TEXT 模型追加 aiAssert 断言建议")
+    cycle_limit: Optional[int] = Field(
+        None,
+        ge=4,
+        le=30,
+        description="单段 aiAct 重规划轮数上限（4-30，缺省 20）；越高越能处理长流程，VL 调用成本也越高",
+    )
