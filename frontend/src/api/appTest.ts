@@ -239,7 +239,11 @@ export const appTestApi = {
     fd.append('file', file)
     fd.append('platform', platform)
     if (targetApp) fd.append('target_app', targetApp)
-    return request.post(`${base(projectId)}/scripts/ai-import`, fd, { timeout: 300000 })
+    return request.post(`${base(projectId)}/scripts/ai-import`, fd, {
+      timeout: 300000,
+      // axios 实例默认 application/json，会把 FormData 转成 JSON；必须显式声明 multipart
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
   },
 
   /** 批量设置/清除用例分类（人工归类） */
@@ -257,7 +261,10 @@ export const appTestApi = {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('platform', platform)
-    return request.post(`${base(projectId)}/scripts/yaml-import`, fd, { timeout: 60000 })
+    return request.post(`${base(projectId)}/scripts/yaml-import`, fd, {
+      timeout: 60000,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
   },
 
   async getScript(projectId: number, scriptId: number): Promise<AppScript> {
