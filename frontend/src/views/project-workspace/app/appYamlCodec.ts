@@ -29,6 +29,7 @@ export type AppActionKind =
   | 'aiInput'
   | 'aiAct'
   | 'aiWaitFor'
+  | 'multiTouchTap'
   | 'Swipe'
   | 'PullGesture'
   | 'KeyboardPress'
@@ -48,6 +49,7 @@ export type StepForm =
   | 'sleep'
   | 'launch'
   | 'waitfor'
+  | 'points'
   | 'none'
 
 export type AppPlatform = 'android' | 'harmony' | 'ios'
@@ -71,6 +73,13 @@ export const ACTION_METAS: ActionMeta[] = [
   { action: 'aiDoubleClick', label: '双击', group: '点击', form: 'locate', hint: '双击目标元素' },
   { action: 'aiLongPress', label: '长按', group: '点击', form: 'locate', hint: '长按目标元素' },
   { action: 'aiInput', label: '输入', group: '输入', form: 'input', hint: '在目标输入框填入文本' },
+  {
+    action: 'multiTouchTap',
+    label: '多点触控',
+    group: '滚动 / 手势',
+    form: 'points',
+    hint: '2-5 指同时按下（每行一个坐标 x,y，按住时长毫秒）',
+  },
   {
     action: 'aiWaitFor',
     label: '等待条件',
@@ -169,6 +178,8 @@ export function makeStep(action: AppActionKind): AppStep {
       return blank(action, { params: { timeMs: 800 } })
     case 'waitfor':
       return blank(action, { params: { timeout: 30000 } })
+    case 'points':
+      return blank(action, { params: { points: '', durationMs: 120 } })
     default:
       return blank(action)
   }
@@ -181,6 +192,17 @@ export const makeTask = (name = '主流程'): AppTask => ({ _uid: nextUid(), nam
 /** 单步 → Midscene flow 条目对象（js-yaml.dump 会转成合法 YAML，含引号转义） */
 function stepToFlowItem(s: AppStep): Record<string, unknown> {
   if (s.action === 'sleep') return { sleep: numOr(s.params?.timeMs, 1000) }
+  if (s.action === 'multiTouchTap') {
+    const pts = String(s.params?.points ?? '')
+      .split(/[;\n]+/)
+      .map((line) => line.split(',').map((v) => Number(v.trim())))
+      .filter((p) => p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+      .map(([x, y]) => [x as number, y as number])
+    const conf: Record<string, unknown> = { points: pts }
+    const duration = Number(s.params?.durationMs)
+    if (Number.isFinite(duration) && duration > 0) conf.durationMs = duration
+    return { multiTouchTap: conf }
+  }
   if (s.action === 'aiWaitFor') {
     const timeout = Number(s.params?.timeout)
     const item: Record<string, unknown> = { aiWaitFor: s.locate ?? '' }
@@ -261,6 +283,29 @@ function flowItemToStep(item: unknown): AppStep | null {
   if (!actionKey) return null
   const val = rec[actionKey]
 
+  // multiTouchTap：{ points: [[x,y],...], durationMs? }
+  if (actionKey === 'multiTouchTap') {
+    if (keys.length !== 1) return null
+    const conf = rec.multiTouchTap
+    if (!isObject(conf)) return null
+    const rawPoints = (conf as Record<string, unknown>).points
+    if (!Array.isArray(rawPoints)) return null
+    const pts: Array<[number, number]> = []
+    for (const p of rawPoints) {
+      if (!Array.isArray(p) || p.length < 2) return null
+      const x = Number(p[0])
+      const y = Number(p[1])
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+      pts.push([x, y])
+    }
+    if (pts.length < 2 || pts.length > 5) return null
+    const params: Record<string, string | number> = {
+      points: pts.map(([x, y]) => `${x},${y}`).join('\n'),
+    }
+    const duration = Number((conf as Record<string, unknown>).durationMs)
+    if (Number.isFinite(duration) && duration > 0) params.durationMs = duration
+    return blank('multiTouchTap', { params })
+  }
   // aiWaitFor 允许同级 timeout（毫秒）
   if (actionKey === 'aiWaitFor') {
     if (keys.some((k) => k !== 'aiWaitFor' && k !== 'timeout')) return null
