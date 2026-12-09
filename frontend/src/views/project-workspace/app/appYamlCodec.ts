@@ -29,7 +29,12 @@ export type AppActionKind =
   | 'aiInput'
   | 'aiAct'
   | 'aiWaitFor'
+  | 'aiAssert'
   | 'multiTouchTap'
+  | 'runAdbShell'
+  | 'terminate'
+  | 'recentApps'
+  | 'recordToReport'
   | 'Swipe'
   | 'PullGesture'
   | 'KeyboardPress'
@@ -50,6 +55,8 @@ export type StepForm =
   | 'launch'
   | 'waitfor'
   | 'points'
+  | 'adbShell'
+  | 'assert'
   | 'none'
 
 export type AppPlatform = 'android' | 'harmony' | 'ios'
@@ -73,6 +80,48 @@ export const ACTION_METAS: ActionMeta[] = [
   { action: 'aiDoubleClick', label: '双击', group: '点击', form: 'locate', hint: '双击目标元素' },
   { action: 'aiLongPress', label: '长按', group: '点击', form: 'locate', hint: '长按目标元素' },
   { action: 'aiInput', label: '输入', group: '输入', form: 'input', hint: '在目标输入框填入文本' },
+  {
+    action: 'runAdbShell',
+    label: 'ADB 命令',
+    group: 'Android',
+    form: 'adbShell',
+    hint: '执行 adb shell 命令（不带 adb 前缀；stderr 非空会被判失败）',
+    placeholder: '如 am force-stop com.example.app 2>/dev/null',
+    platforms: ['android'],
+  },
+  {
+    action: 'terminate',
+    label: '结束应用',
+    group: '控制',
+    form: 'launch',
+    hint: '强制结束应用（包名/应用名）',
+    placeholder: '应用包名，如 com.example.app',
+    platforms: ['android'],
+  },
+  {
+    action: 'recentApps',
+    label: '最近任务',
+    group: '系统键',
+    form: 'none',
+    hint: '打开最近任务',
+    platforms: ['android'],
+  },
+  {
+    action: 'aiAssert',
+    label: 'AI 断言',
+    group: 'AI 动作',
+    form: 'assert',
+    hint: '断言当前界面满足条件（失败则该步骤失败）',
+    placeholder: '如：当前页面显示「设置」标题',
+  },
+  {
+    action: 'recordToReport',
+    label: '报告记录',
+    group: '控制',
+    form: 'assert',
+    hint: '在 Midscene 报告中记录一条标题',
+    placeholder: '记录标题，如：已重置应用数据',
+  },
   {
     action: 'multiTouchTap',
     label: '多点触控',
@@ -119,7 +168,9 @@ export function metasForPlatform(platform?: string): ActionMeta[] {
   return ACTION_METAS.filter((m) => !m.platforms || m.platforms.includes(platform))
 }
 
-const ALL_ACTIONS = new Set<string>(ACTION_METAS.map((m) => m.action))
+/** 可识别的动作键（含 Midscene 别名：ai / aiAction 等价于 aiAct） */
+const ALL_ACTIONS = new Set<string>([...ACTION_METAS.map((m) => m.action), 'ai', 'aiAction'])
+const ACTION_ALIASES: Record<string, AppActionKind> = { ai: 'aiAct', aiAction: 'aiAct' }
 const LOCATE_ACTIONS = new Set<AppActionKind>([
   'aiAct',
   'aiTap',
@@ -129,6 +180,7 @@ const LOCATE_ACTIONS = new Set<AppActionKind>([
   'aiKeyboardPress',
 ])
 const SYSTEM_KEYS = new Set<AppActionKind>([
+  'recentApps',
   'AndroidHomeButton',
   'AndroidBackButton',
   'AndroidRecentAppsButton',
@@ -192,6 +244,10 @@ export const makeTask = (name = '主流程'): AppTask => ({ _uid: nextUid(), nam
 /** 单步 → Midscene flow 条目对象（js-yaml.dump 会转成合法 YAML，含引号转义） */
 function stepToFlowItem(s: AppStep): Record<string, unknown> {
   if (s.action === 'sleep') return { sleep: numOr(s.params?.timeMs, 1000) }
+  if (s.action === 'runAdbShell') return { runAdbShell: s.value ?? '' }
+  if (s.action === 'terminate') return { terminate: s.value ?? '' }
+  if (s.action === 'aiAssert') return { aiAssert: s.value ?? '' }
+  if (s.action === 'recordToReport') return { recordToReport: s.value ?? '' }
   if (s.action === 'multiTouchTap') {
     const pts = String(s.params?.points ?? '')
       .split(/[;\n]+/)
@@ -279,10 +335,31 @@ function flowItemToStep(item: unknown): AppStep | null {
   if (!isObject(item)) return null
   const rec = item as Record<string, unknown>
   const keys = Object.keys(rec)
-  const actionKey = keys.find((k) => ALL_ACTIONS.has(k)) as AppActionKind | undefined
-  if (!actionKey) return null
-  const val = rec[actionKey]
+  const rawKey = keys.find((k) => ALL_ACTIONS.has(k))
+  if (!rawKey) return null
+  const actionKey = (ACTION_ALIASES[rawKey] ?? rawKey) as AppActionKind
+  const val = rec[rawKey]
 
+  if (actionKey === 'runAdbShell') {
+    if (keys.length !== 1) return null
+    return blank('runAdbShell', { value: scalarStr(val) })
+  }
+  if (actionKey === 'terminate') {
+    if (keys.length !== 1) return null
+    return blank('terminate', { value: scalarStr(val) })
+  }
+  if (actionKey === 'aiAssert') {
+    if (keys.length !== 1) return null
+    return blank('aiAssert', { value: scalarStr(val) })
+  }
+  if (actionKey === 'recordToReport') {
+    if (keys.length !== 1) return null
+    if (typeof val === 'string') return blank('recordToReport', { value: val })
+    if (!isObject(val)) return null
+    const title = (val as Record<string, unknown>).title
+    if (typeof title !== 'string') return null
+    return blank('recordToReport', { value: title })
+  }
   // multiTouchTap：{ points: [[x,y],...], durationMs? }
   if (actionKey === 'multiTouchTap') {
     if (keys.length !== 1) return null

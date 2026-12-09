@@ -331,6 +331,22 @@ function removeTask(idx: number) {
                 />
                 <span class="f-unit">毫秒</span>
               </template>
+              <el-input
+                v-else-if="metaOf(step.action).form === 'adbShell'"
+                v-model="step.value"
+                size="small"
+                :placeholder="metaOf(step.action).placeholder || 'adb shell 命令（不带 adb 前缀）'"
+                :disabled="readonly"
+                @input="emitBlocks"
+              />
+              <el-input
+                v-else-if="metaOf(step.action).form === 'assert'"
+                v-model="step.value"
+                size="small"
+                :placeholder="metaOf(step.action).placeholder || '断言内容'"
+                :disabled="readonly"
+                @input="emitBlocks"
+              />
               <template v-else-if="metaOf(step.action).form === 'waitfor'">
                 <el-input
                   v-model="step.locate"
@@ -379,7 +395,7 @@ function removeTask(idx: number) {
                 v-else-if="metaOf(step.action).form === 'launch'"
                 v-model="step.value"
                 size="small"
-                placeholder="应用包名 / URI，如 com.android.settings"
+                :placeholder="metaOf(step.action).placeholder || '应用包名 / URI，如 com.android.settings'"
                 :disabled="readonly"
                 @input="emitBlocks"
               />
