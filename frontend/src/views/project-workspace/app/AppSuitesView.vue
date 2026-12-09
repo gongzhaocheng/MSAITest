@@ -285,6 +285,7 @@ import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { AppPageHeader, AppStatCard, AppSectionCard, AppEmpty } from '@/components/common'
 import { appTestApi, PLATFORM_LABEL, type AppSuite } from '@/api/appTest'
 import { appDeviceApi, type AppDevice } from '@/api/appDevice'
+import { aiTaskApi } from '@/api/aiTask'
 import illustTestApp from '@/assets/illustrations/test-app.svg'
 
 const route = useRoute()
@@ -489,12 +490,47 @@ const handleConfirmExecute = async () => {
         return
       }
     }
-    const res = await appTestApi.runSuite(
-      projectId.value,
-      currentExecuteSuite.value.id,
-      selectedUdid.value,
-      force,
-    )
+    const submitRun = () =>
+      appTestApi.runSuite(projectId.value, currentExecuteSuite.value!.id, selectedUdid.value, force)
+    /** 从 409 详情里取出进行中的任务 id（后端文案带 task_id=NN） */
+    const conflictTaskId = (e: unknown): number => {
+      const detail = String(
+        (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail ||
+          (e as Error)?.message ||
+          '',
+      )
+      return Number(/task_id=(\d+)/.exec(detail)?.[1] || 0)
+    }
+    let res: { suite_execution_id: number; task_id: number }
+    try {
+      res = await submitRun()
+    } catch (e) {
+      const activeTaskId = conflictTaskId(e)
+      if (!activeTaskId) throw e
+      try {
+        await ElMessageBox.confirm(
+          `该套件在此设备上已有进行中的任务（#${activeTaskId}），是否中断它并立即重新开始？`,
+          '存在进行中的执行',
+          { type: 'warning', confirmButtonText: '中断并重跑', cancelButtonText: '保留原任务' },
+        )
+      } catch {
+        return
+      }
+      await aiTaskApi.cancel(projectId.value, activeTaskId)
+      ElMessage.info('已发送中断请求，等待任务收尾后重新提交…')
+      // 取消是协作式的（Worker 每 2s 轮询一次）：等旧任务转终态期间按 800ms 重试提交
+      let submitted = false
+      for (let i = 0; i < 10 && !submitted; i += 1) {
+        await new Promise((r) => setTimeout(r, 800))
+        try {
+          res = await submitRun()
+          submitted = true
+        } catch (err) {
+          if (!conflictTaskId(err) || i === 9) throw err
+        }
+      }
+      if (!submitted) return
+    }
     ElMessage.success('套件执行任务已提交')
     executeDialogVisible.value = false
     router.push({

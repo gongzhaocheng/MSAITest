@@ -8,7 +8,8 @@
  * 的抽屉里用）。观战对锁零接触——执行结束后画面仍在，随时关。
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { streamAiTask } from '@/api/aiTask'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { aiTaskApi, streamAiTask } from '@/api/aiTask'
 import { appDeviceApi } from '@/api/appDevice'
 import { useDeviceScreencast, type DeviceCastPlatform } from '@/composables/useDeviceScreencast'
 
@@ -41,7 +42,31 @@ const percent = ref(0)
 const logs = ref<string[]>([])
 const taskStatus = ref<'running' | 'succeeded' | 'failed' | 'canceled'>('running')
 const logsEl = ref<HTMLDivElement | null>(null)
+const canceling = ref(false)
 let stopStream: (() => void) | null = null
+
+/** 中断执行：协作式取消，Worker 感知后向 Agent 发 abort 并释放设备 */
+async function cancelRun() {
+  try {
+    await ElMessageBox.confirm(
+      '中断后设备会尽快释放，已执行完成步骤的报告仍会保留。确定中断吗？',
+      '中断执行',
+      { type: 'warning', confirmButtonText: '中断执行', cancelButtonText: '继续执行' },
+    )
+  } catch {
+    return
+  }
+  canceling.value = true
+  try {
+    await aiTaskApi.cancel(props.projectId, props.taskId)
+    ElMessage.success('已发送中断请求，等待执行收尾…')
+    pushLog('已发送中断请求…')
+  } catch {
+    /* 拦截器已提示（无权限 / 任务不存在等） */
+  } finally {
+    canceling.value = false
+  }
+}
 
 const STATUS_META: Record<string, { label: string; type: string }> = {
   running: { label: '执行中', type: 'warning' },
@@ -137,6 +162,17 @@ onBeforeUnmount(() => {
           {{ STATUS_META[taskStatus].label }}
         </el-tag>
         <span class="lv-stage-text">{{ stageText || '—' }}</span>
+        <el-button
+          v-if="taskStatus === 'running'"
+          class="lv-stop"
+          size="small"
+          type="danger"
+          plain
+          :loading="canceling"
+          @click="cancelRun"
+        >
+          <i class="i-solar-stop-circle-bold btn-icon-sm" />中断执行
+        </el-button>
       </div>
       <el-progress
         :percentage="percent"
@@ -214,6 +250,14 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
+  .lv-stop {
+    margin-left: auto;
+    flex-shrink: 0;
+    .btn-icon-sm {
+      margin-right: 3px;
+      vertical-align: -1px;
+    }
+  }
   .lv-stage-text {
     font-size: var(--font-size-sm);
     color: var(--text-primary);

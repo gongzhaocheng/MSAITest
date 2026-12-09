@@ -122,11 +122,14 @@
           <el-table-column label="开始时间" min-width="150">
             <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="170" fixed="right" align="center">
+          <el-table-column label="操作" width="250" fixed="right" align="center">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button v-if="isActiveRow(row)" size="small" type="success" plain @click="openLive(row, `套件实时查看 · ${row.suite_name || '#' + row.suite_id}`)">
                   <i class="i-solar-eye-bold btn-icon-sm" />实时
+                </el-button>
+                <el-button v-if="isActiveRow(row)" size="small" type="danger" plain @click="stopExecution(row)">
+                  <i class="i-solar-stop-circle-bold btn-icon-sm" />中断
                 </el-button>
                 <el-button size="small" @click="openSuiteDetail(row)">
                   <i class="i-solar-list-check-bold btn-icon-sm" />明细
@@ -201,11 +204,14 @@
           <el-table-column label="开始时间" min-width="150">
             <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="170" fixed="right" align="center">
+          <el-table-column label="操作" width="250" fixed="right" align="center">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button v-if="isActiveRow(row)" size="small" type="success" plain @click="openLive(row, `回放实时查看 · ${row.script_name || '用例 #' + row.script_id}`)">
                   <i class="i-solar-eye-bold btn-icon-sm" />实时
+                </el-button>
+                <el-button v-if="isActiveRow(row)" size="small" type="danger" plain @click="stopExecution(row)">
+                  <i class="i-solar-stop-circle-bold btn-icon-sm" />中断
                 </el-button>
                 <el-button size="small" :disabled="isActiveRow(row)" @click="openReport(row)">
                   <i class="i-solar-document-text-bold btn-icon-sm" />报告
@@ -334,6 +340,8 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { aiTaskApi } from '@/api/aiTask'
 import {
   appTestApi,
   PLATFORM_LABEL,
@@ -390,6 +398,40 @@ const tagType = (s: string) =>
 
 function isActiveRow(row: { status: string }): boolean {
   return row.status === 'pending' || row.status === 'running'
+}
+
+/**
+ * 中断一条进行中的执行（套件 / 单用例）。
+ *
+ * 执行记录只存 ai_task_id：取消走统一任务接口——排队中的任务直接转终态，
+ * 执行中的任务由 Worker 轮询取消标志，2s 内向 Agent 发 abort 并结束会话、释放设备。
+ */
+async function stopExecution(row: { ai_task_id?: string | null }) {
+  const taskId = Number(row.ai_task_id || 0)
+  if (!taskId) {
+    ElMessage.warning('该记录没有关联任务，无法中断')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      '中断后设备会尽快释放，已执行完成步骤的报告仍会保留。确定中断吗？',
+      '中断执行',
+      { type: 'warning', confirmButtonText: '中断执行', cancelButtonText: '继续执行' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await aiTaskApi.cancel(projectId.value, taskId)
+    ElMessage.success('已发送中断请求')
+  } catch {
+    return // 拦截器已提示错误（无权限 / 任务不存在等）
+  }
+  // 后端收尾（转终态、释放设备）需要一两秒，稍后刷新两张表
+  window.setTimeout(() => {
+    void loadSuiteExecutions(false)
+    void loadCaseExecutions(false)
+  }, 1500)
 }
 
 const formatDateTime = (v?: string | null) => {
