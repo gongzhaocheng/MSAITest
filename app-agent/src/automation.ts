@@ -18,6 +18,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { agentFromAdbDevice, type AndroidAgent } from '@midscene/android';
+import { parse as parseYamlDoc, stringify as stringifyYamlDoc } from 'yaml';
+import {
+  injectMultiTouchTap,
+  normalizeTouchPoints,
+  type MultiTouchPoint,
+} from './multi_touch.js';
 import { agentFromHdcDevice, type HarmonyAgent } from '@midscene/harmony';
 import { agentFromWebDriverAgent, type IOSAgent } from '@midscene/ios';
 
@@ -215,6 +221,67 @@ export function trimErrorMessage(raw: string): string {
   return raw.split(/\n?\s+at\s+\S+\s*\(/)[0]!.trim();
 }
 
+/** runYaml 的执行单元：普通 Midscene YAML 片段，或多点触控注入 */
+export type YamlExecJob =
+  | { kind: 'yaml'; text: string }
+  | { kind: 'touch'; points: MultiTouchPoint[]; durationMs?: number };
+
+/**
+ * 把含 multiTouchTap 的 YAML 拆成按顺序执行的单元。
+ *
+ * Midscene 不认识 multiTouchTap：按它在 flow 中的位置把任务切成若干 YAML 片段，
+ * 片段之间插入多点触控注入，保证动作顺序与书写顺序一致。不含该步骤时原样透传。
+ */
+export function splitYamlForMultiTouch(text: string): YamlExecJob[] {
+  let doc: unknown;
+  try {
+    doc = parseYamlDoc(text);
+  } catch {
+    return [{ kind: 'yaml', text }];
+  }
+  const root = doc as { tasks?: unknown } | null;
+  if (!root || !Array.isArray(root.tasks)) return [{ kind: 'yaml', text }];
+
+  const jobs: YamlExecJob[] = [];
+  let changed = false;
+  for (const rawTask of root.tasks as unknown[]) {
+    if (!rawTask || typeof rawTask !== 'object') continue;
+    const task = rawTask as Record<string, unknown>;
+    if (!Array.isArray(task.flow)) continue;
+    let pending: unknown[] = [];
+    const flush = () => {
+      if (!pending.length) return;
+      jobs.push({
+        kind: 'yaml',
+        text: stringifyYamlDoc({
+          ...(root as Record<string, unknown>),
+          tasks: [{ ...task, flow: pending }],
+        }),
+      });
+      pending = [];
+    };
+    for (const item of task.flow) {
+      const rec = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+      const touch = rec ? rec.multiTouchTap : undefined;
+      if (touch !== undefined) {
+        flush();
+        changed = true;
+        const conf = (touch && typeof touch === 'object' ? touch : {}) as Record<string, unknown>;
+        jobs.push({
+          kind: 'touch',
+          points: normalizeTouchPoints(conf.points),
+          durationMs: typeof conf.durationMs === 'number' ? conf.durationMs : undefined,
+        });
+      } else {
+        pending.push(item);
+      }
+    }
+    flush();
+  }
+  if (!changed) return [{ kind: 'yaml', text }];
+  return jobs;
+}
+
 /**
  * 模型行为类错误补充可操作建议（不改原错误主体）：
  * 规划器产出了无效的“重新执行步骤N”时，通常是 aiAct 指令里塞了多分支/长等待。
@@ -312,8 +379,12 @@ export class AutomationSession {
     this.wda = params.wda;
   }
 
-  /** 惰性建 Midscene Agent（首次 runStep 才连设备，占位不连）；按平台选 adb/hdc */
-  private async ensureAgent(): Promise<AnyAgent> {
+  /**
+   * 惰性建 Midscene Agent（首次 runStep 才连设备，占位不连）；按平台选 adb/hdc。
+   * needScrcpy=true 时对 Android 开启 Midscene 的 scrcpy 通道——多点触控注入
+   * （multiTouchTap）复用该通道的 controller 发原生 InjectTouch 控制消息。
+   */
+  private async ensureAgent(needScrcpy = false): Promise<AnyAgent> {
     if (this.agent) return this.agent;
     if (this.disposed || !this.modelConfig) throw new Error('会话已释放');
     // AgentOpt 字段三平台同构（都继承 core AgentOpt）；鸿蒙额外传 hdcPath，
@@ -324,6 +395,9 @@ export class AutomationSession {
       generateReport: true,
       replanningCycleLimit: this.replanningCycleLimit,
       reportFileName: `app-${this.sessionId}`,
+      ...(needScrcpy && this.platform === 'android'
+        ? { scrcpyConfig: { enabled: true } }
+        : {}),
     };
     let agent: AnyAgent;
     if (this.platform === 'ios') {
@@ -365,9 +439,18 @@ export class AutomationSession {
   async runYaml(yaml: string): Promise<{ status: 'ok' | 'error'; result?: unknown; error?: string }> {
     this.progress = newProgressState();
     pushProgress(this.progress, 'info', '开始回放 YAML…');
-    const agent = await this.ensureAgent();
+    const agent = await this.ensureAgent(yaml.includes('multiTouchTap'));
     try {
-      const { result } = await agent.runYaml(yaml);
+      let result: unknown;
+      for (const job of splitYamlForMultiTouch(yaml)) {
+        if (job.kind === 'touch') {
+          pushProgress(this.progress, 'info', `多点触控：${job.points.length} 指同时按下`);
+          await injectMultiTouchTap(agent, { points: job.points, durationMs: job.durationMs });
+          continue;
+        }
+        const out = await agent.runYaml(job.text);
+        result = out.result;
+      }
       return { status: 'ok', result };
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
