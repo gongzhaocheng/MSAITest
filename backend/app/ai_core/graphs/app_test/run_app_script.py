@@ -26,7 +26,8 @@ from app.core.config import settings
 from app.db.session import async_session_maker
 
 # 回放 RPC 超时（整段 YAML 一次 RPC；10 步 ≈ 60–90s，上限对齐网关 300s）
-REPLAY_RPC_TIMEOUT_MS = 300_000
+# 单次回放 RPC 上限：与套件对齐，容纳长等待（游戏冷启动等）
+REPLAY_RPC_TIMEOUT_MS = 900_000
 # 取消轮询节拍 / 锁续期节拍
 _CANCEL_POLL_S = 2
 _RENEW_EVERY_POLLS = 5  # 2s × 5 = 10s 续一次锁

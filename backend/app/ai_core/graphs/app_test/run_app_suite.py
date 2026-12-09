@@ -22,7 +22,9 @@ from app.ai_core.runtime.registry import TaskSpec, register
 from app.db.session import async_session_maker
 
 # 单条用例回放 RPC 上限（对齐网关 300s 天花板）
-CASE_RPC_TIMEOUT_MS = 300_000
+# 单条用例 RPC 上限：游戏冷启动/资源解压可能 >5 分钟，取 15 分钟
+# （网关 MAX_RPC_TIMEOUT_MS=1800s、Celery 任务上限 3600s 均放得下）
+CASE_RPC_TIMEOUT_MS = 900_000
 _CANCEL_POLL_S = 2
 _RENEW_EVERY_POLLS = 5  # 2s × 5 = 10s 续一次锁
 
