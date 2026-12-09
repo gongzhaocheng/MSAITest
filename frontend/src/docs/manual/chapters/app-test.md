@@ -428,6 +428,7 @@ tasks:
 | 套件一直排队 | `app_tasks` 队列没有 Worker |
 | 任务需要中途停止 | 执行记录行内「中断」，或任务中心取消任务 |
 | `runAdbShell: pm clear` 报 CLEAR_APP_USER_DATA 权限错误 | 部分厂商（OPPO/ColorOS 等）限制 shell 清数据；改用「应用信息 → 存储 → 清除数据」界面步骤（`am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:<包名>` + aiTap） |
+| `runAdbShell` 报 `command returned stderr`（如 Warning: Activity not started…） | Midscene 只要 stderr 非空即判失败；在命令末尾追加 `2>/dev/null`，或先 force-stop 目标应用再启动 |
 | 套件后续用例起点错误 | 套件只在首条按 Home；后续用例需自行 launch/home |
 | 智能导入大量降级 | 文本模型输出不合规、模型能力不足或内容描述太模糊 |
 | 设备被占用 | 其他会话或任务持有设备锁，等待释放或由有权限用户强制释放 |
