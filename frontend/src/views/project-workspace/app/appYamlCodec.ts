@@ -28,6 +28,7 @@ export type AppActionKind =
   | 'aiKeyboardPress'
   | 'aiInput'
   | 'aiAct'
+  | 'aiWaitFor'
   | 'Swipe'
   | 'PullGesture'
   | 'KeyboardPress'
@@ -39,7 +40,15 @@ export type AppActionKind =
   | 'launch'
 
 /** 单步字段表单形态（驱动块编辑器逐步渲染） */
-export type StepForm = 'locate' | 'input' | 'swipe' | 'keyname' | 'sleep' | 'launch' | 'none'
+export type StepForm =
+  | 'locate'
+  | 'input'
+  | 'swipe'
+  | 'keyname'
+  | 'sleep'
+  | 'launch'
+  | 'waitfor'
+  | 'none'
 
 export type AppPlatform = 'android' | 'harmony' | 'ios'
 
@@ -62,6 +71,14 @@ export const ACTION_METAS: ActionMeta[] = [
   { action: 'aiDoubleClick', label: '双击', group: '点击', form: 'locate', hint: '双击目标元素' },
   { action: 'aiLongPress', label: '长按', group: '点击', form: 'locate', hint: '长按目标元素' },
   { action: 'aiInput', label: '输入', group: '输入', form: 'input', hint: '在目标输入框填入文本' },
+  {
+    action: 'aiWaitFor',
+    label: '等待条件',
+    group: 'AI 动作',
+    form: 'waitfor',
+    hint: '等待界面满足条件后再继续（比固定 sleep 更稳）',
+    placeholder: '条件描述，如：游戏主界面加载完成',
+  },
   {
     action: 'aiAct',
     label: 'AI 动作',
@@ -150,6 +167,8 @@ export function makeStep(action: AppActionKind): AppStep {
       return blank(action, { params: { keyName: 'Enter' } })
     case 'sleep':
       return blank(action, { params: { timeMs: 800 } })
+    case 'waitfor':
+      return blank(action, { params: { timeout: 30000 } })
     default:
       return blank(action)
   }
@@ -162,6 +181,12 @@ export const makeTask = (name = '主流程'): AppTask => ({ _uid: nextUid(), nam
 /** 单步 → Midscene flow 条目对象（js-yaml.dump 会转成合法 YAML，含引号转义） */
 function stepToFlowItem(s: AppStep): Record<string, unknown> {
   if (s.action === 'sleep') return { sleep: numOr(s.params?.timeMs, 1000) }
+  if (s.action === 'aiWaitFor') {
+    const timeout = Number(s.params?.timeout)
+    const item: Record<string, unknown> = { aiWaitFor: s.locate ?? '' }
+    if (Number.isFinite(timeout) && timeout > 0) item.timeout = timeout
+    return item
+  }
   if (s.action === 'aiInput') return { aiInput: s.locate ?? '', value: s.value ?? '' }
   if (s.action === 'launch') return { launch: s.value ?? '' }
   if (SYSTEM_KEYS.has(s.action)) return { [s.action]: {} }
@@ -236,6 +261,16 @@ function flowItemToStep(item: unknown): AppStep | null {
   if (!actionKey) return null
   const val = rec[actionKey]
 
+  // aiWaitFor 允许同级 timeout（毫秒）
+  if (actionKey === 'aiWaitFor') {
+    if (keys.some((k) => k !== 'aiWaitFor' && k !== 'timeout')) return null
+    if (rec.timeout !== undefined) {
+      const timeout = Number(rec.timeout)
+      if (!Number.isFinite(timeout)) return null
+      return blank('aiWaitFor', { locate: scalarStr(val), params: { timeout } })
+    }
+    return blank('aiWaitFor', { locate: scalarStr(val) })
+  }
   // aiInput 是唯一允许同级 value 的动作
   if (actionKey === 'aiInput') {
     if (keys.some((k) => k !== 'aiInput' && k !== 'value')) return null

@@ -20,7 +20,7 @@ _HEADER_ALIASES = {
 }
 
 _ALLOWED_ACTIONS = {
-    "launch", "aiAct", "aiTap", "aiInput", "aiScroll", "sleep",
+    "launch", "aiAct", "aiWaitFor", "aiTap", "aiInput", "aiScroll", "sleep",
     "back", "home", "pullGesture", "keyboardPress",
 }
 
@@ -83,11 +83,13 @@ _SYSTEM_PROMPT = """你是资深 App 自动化用例工程师。请把给定的�
 
 YAML 规范：
 - 顶层为 tasks 数组，每项含 name 与 flow；flow 为动作数组
-- 允许的动作（必须单键对象）：launch / aiAct / aiTap / aiInput / aiScroll / sleep / back / home / pullGesture / keyboardPress
+- 允许的动作：launch / aiAct / aiWaitFor / aiTap / aiInput / aiScroll / sleep / back / home / pullGesture / keyboardPress
+- aiWaitFor 为等待条件（主键 aiWaitFor，可加同级 timeout 毫秒），如 {"aiWaitFor": "游戏主界面加载完成", "timeout": 90000}；其余动作必须单键对象
 - launch 的参数是应用包名（字符串）；aiTap / aiInput / aiAct 参数为中文自然语言描述
 - 测试描述里出现的坐标、控件描述尽量转换为 aiTap/aiAct 的自然语言（如「点击右上角的设置按钮」）
 - flow 第一步必须是 launch: "__TARGET__"，禁止在其前面写「回到桌面 / 找图标 / 点击图标」等步骤
-- 弹窗类操作写成条件式，例如：「如果出现 XX 弹窗，点击同意；如果没有出现则跳过」
+- 弹窗类操作写成条件式 aiAct，例如：「如果出现 XX 弹窗，点击同意；如果没有出现则跳过」
+- 加载/页面就绪的等待用 aiWaitFor（配合 timeout），不要写成 aiAct 里的「一直等待」分支
 - YAML 字符串中的换行必须转义为 \\n
 
 示例：

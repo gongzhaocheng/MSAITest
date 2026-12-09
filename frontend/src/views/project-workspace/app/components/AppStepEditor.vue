@@ -331,6 +331,26 @@ function removeTask(idx: number) {
                 />
                 <span class="f-unit">毫秒</span>
               </template>
+              <template v-else-if="metaOf(step.action).form === 'waitfor'">
+                <el-input
+                  v-model="step.locate"
+                  size="small"
+                  :placeholder="metaOf(step.action).placeholder || '等待条件，如：页面加载完成'"
+                  :disabled="readonly"
+                  @input="emitBlocks"
+                />
+                <el-input-number
+                  v-model="step.params.timeout"
+                  :min="0"
+                  :step="1000"
+                  size="small"
+                  controls-position="right"
+                  class="f-num"
+                  :disabled="readonly"
+                  @change="emitBlocks"
+                />
+                <span class="f-unit">毫秒</span>
+              </template>
               <el-input
                 v-else-if="metaOf(step.action).form === 'launch'"
                 v-model="step.value"

@@ -247,7 +247,7 @@ tasks:
 当前允许的动作：
 
 ```text
-launch, aiAct, aiTap, aiInput, aiScroll, sleep,
+launch, aiAct, aiWaitFor, aiAssert, aiTap, aiInput, aiScroll, sleep,
 back, home, pullGesture, keyboardPress
 ```
 
@@ -257,11 +257,18 @@ back, home, pullGesture, keyboardPress
 - 语义动作使用自然语言描述，不要写脆弱的坐标。
 - 弹窗处理要容错，不能假设每次都会出现。
 - 页面跳转后增加合理等待，但不要用超长 `sleep` 掩盖问题。
+- 等待界面就绪用 `aiWaitFor: "条件"`（可配 `timeout: 毫秒`），例如加载中的游戏：
+  ```yaml
+  - aiWaitFor: "游戏主界面加载完成"
+    timeout: 90000
+  ```
+- `aiAct` 每条只描述一个明确动作；不要写成“如果有权限弹窗就点允许，否则一直等待”这类多分支指令，
+  视觉规划器可能产生无效重规划，报错如“未提供步骤2的具体内容，无法继续执行”。
 - YAML 结构或动作不合规会导致执行失败。
 
 ### 8.1 可视化与源码双模式
 
-- 可视化编辑器支持上方全部常用动作（含 `aiAct`），拖动可排序；
+- 可视化编辑器支持上方全部常用动作（含 `aiAct`、`aiWaitFor`，等待条件可设毫秒超时），拖动可排序；
 - 含编辑器不认识的构造（`aiAssert`、额外字段等）时会自动留在 **YAML 源码** 模式，工具栏以提示文字说明原因；
 - 源码模式可自由选中、复制、编辑，工具栏提供 **复制** 一键复制整段 YAML；
 - 只读账号（无 `app_test:edit` 权限）打开时工具栏显示 **只读** 标记。
