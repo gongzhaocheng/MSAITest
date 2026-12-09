@@ -25,6 +25,8 @@ from app.db.session import async_session_maker
 # 单条用例 RPC 上限：游戏冷启动/资源解压可能 >5 分钟，取 15 分钟
 # （网关 MAX_RPC_TIMEOUT_MS=1800s、Celery 任务上限 3600s 均放得下）
 CASE_RPC_TIMEOUT_MS = 900_000
+# 单条用例重规划轮数上限：复杂教程步骤（多段 aiAct/断言）8 轮不够，对齐探索默认 20
+CASE_REPLANNING_CYCLE_LIMIT = 20
 _CANCEL_POLL_S = 2
 _RENEW_EVERY_POLLS = 5  # 2s × 5 = 10s 续一次锁
 
@@ -249,6 +251,7 @@ def build_graph(params: dict, ctx: TaskContext) -> Any:
                         # 的界面状态（首次启动/引导类是连续流程，逐条回桌面会断链；
                         # 若某用例需要独立起点，请在其 YAML 首步自行 launch/home）
                         "press_home": i == 0,
+                        "replanning_cycle_limit": CASE_REPLANNING_CYCLE_LIMIT,
                     },
                 )
                 case_status = "failed"

@@ -28,6 +28,8 @@ from app.db.session import async_session_maker
 # 回放 RPC 超时（整段 YAML 一次 RPC；10 步 ≈ 60–90s，上限对齐网关 300s）
 # 单次回放 RPC 上限：与套件对齐，容纳长等待（游戏冷启动等）
 REPLAY_RPC_TIMEOUT_MS = 900_000
+# 单次回放重规划轮数上限（复杂用例 8 轮不够，与套件/探索对齐）
+REPLAY_REPLANNING_CYCLE_LIMIT = 20
 # 取消轮询节拍 / 锁续期节拍
 _CANCEL_POLL_S = 2
 _RENEW_EVERY_POLLS = 5  # 2s × 5 = 10s 续一次锁
@@ -208,6 +210,7 @@ def build_graph(params: dict, ctx: TaskContext) -> Any:
                         # 起点锚定：回放前回桌面。设备停在任意页面时，从"当前屏"
                         # 起跑首步定位必失败（P3 联调实证的同款问题）
                         "press_home": True,
+                        "replanning_cycle_limit": REPLAY_REPLANNING_CYCLE_LIMIT,
                     },
                     timeout_ms=REPLAY_RPC_TIMEOUT_MS,
                 )
