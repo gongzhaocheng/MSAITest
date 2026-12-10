@@ -221,10 +221,22 @@ export function trimErrorMessage(raw: string): string {
   return raw.split(/\n?\s+at\s+\S+\s*\(/)[0]!.trim();
 }
 
-/** runYaml 的执行单元：普通 Midscene YAML 片段，或多点触控注入 */
+/** runYaml 的执行单元：普通 Midscene YAML 片段、多点触控注入，或"等待+超时重启" */
 export type YamlExecJob =
   | { kind: 'yaml'; text: string }
-  | { kind: 'touch'; points: MultiTouchPoint[]; durationMs?: number };
+  | { kind: 'touch'; points: MultiTouchPoint[]; durationMs?: number }
+  | {
+      kind: 'waitRetry';
+      condition: string;
+      /** 单次等待时长（ms） */
+      timeout: number;
+      /** 总尝试次数（含首次） */
+      attempts: number;
+      /** 超时后重启的应用包名 */
+      restart: string;
+      /** 重启后的恢复步骤（如重新同意协议） */
+      recovery?: unknown[];
+    };
 
 /**
  * 把含 multiTouchTap 的 YAML 拆成按顺序执行的单元。
@@ -262,6 +274,26 @@ export function splitYamlForMultiTouch(text: string): YamlExecJob[] {
     };
     for (const item of task.flow) {
       const rec = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+      const waitRetry = rec ? rec.aiWaitForRetry : undefined;
+      if (waitRetry !== undefined) {
+        flush();
+        changed = true;
+        const conf = (waitRetry && typeof waitRetry === 'object' ? waitRetry : {}) as Record<string, unknown>;
+        const condition = typeof conf.condition === 'string' ? conf.condition : '';
+        const restart = typeof conf.restart === 'string' ? conf.restart : '';
+        if (!condition || !restart) {
+          throw new Error('aiWaitForRetry 需要 condition 与 restart（应用包名）');
+        }
+        jobs.push({
+          kind: 'waitRetry',
+          condition,
+          timeout: Number(conf.timeout) > 0 ? Number(conf.timeout) : 180_000,
+          attempts: Number(conf.attempts) > 0 ? Math.min(5, Math.floor(Number(conf.attempts))) : 3,
+          restart,
+          recovery: Array.isArray(conf.recovery) ? (conf.recovery as unknown[]) : undefined,
+        });
+        continue;
+      }
       const touch = rec ? rec.multiTouchTap : undefined;
       if (touch !== undefined) {
         flush();
@@ -436,6 +468,71 @@ export class AutomationSession {
    * 回放：跑整段 Midscene YAML（tasks 段）。runYaml 无 abortSignal —— 取消
    * 语义 = endSession/dispose 销毁 AndroidAgent，runYaml 随之报错返回。
    */
+  /**
+   * 等待条件，超时就 force-stop 重启应用、执行可选恢复步骤，再重试。
+   *
+   * 场景：游戏清数据后首次加载偶发卡死（EA 账号初始化循环），杀进程重启
+   * 通常能恢复；YAML 没有条件循环，由 Agent 实现。
+   */
+  private async runWaitWithRestart(
+    agent: AnyAgent,
+    job: Extract<YamlExecJob, { kind: 'waitRetry' }>,
+  ): Promise<void> {
+    const waitYaml = stringifyYamlDoc({
+      tasks: [
+        {
+          name: 'waitRetry',
+          flow: [{ aiWaitFor: job.condition, timeout: job.timeout }],
+        },
+      ],
+    });
+    const runAdb = async (cmd: string) => {
+      const fn = (agent as unknown as { runAdbShell?: (c: string) => Promise<unknown> }).runAdbShell;
+      if (typeof fn !== 'function') throw new Error('当前平台不支持 runAdbShell（aiWaitForRetry 仅 Android）');
+      await fn.call(agent, cmd);
+    };
+
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= job.attempts; attempt += 1) {
+      try {
+        await agent.runYaml(waitYaml);
+        return;
+      } catch (err) {
+        lastErr = err;
+        if (attempt >= job.attempts) break;
+        pushProgress(
+          this.progress,
+          'info',
+          '等待超时，重启应用 ' + job.restart + '（第 ' + attempt + '/' + job.attempts + ' 次重试）',
+        );
+        log('warn', 'aiWaitForRetry 超时，重启应用', {
+          session: this.sessionId,
+          attempt,
+          restart: job.restart,
+        });
+        await runAdb('am force-stop ' + job.restart);
+        await runAdb(
+          'monkey -p ' + job.restart + ' -c android.intent.category.LAUNCHER 1 2>/dev/null',
+        );
+        await new Promise((r) => setTimeout(r, 5_000));
+        if (job.recovery?.length) {
+          const recoveryYaml = stringifyYamlDoc({
+            tasks: [{ name: 'recovery', flow: job.recovery }],
+          });
+          try {
+            await agent.runYaml(recoveryYaml);
+          } catch (recoveryErr) {
+            log('warn', 'aiWaitForRetry 恢复步骤失败', {
+              session: this.sessionId,
+              error: recoveryErr instanceof Error ? recoveryErr.message : String(recoveryErr),
+            });
+          }
+        }
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+  }
+
   async runYaml(yaml: string): Promise<{ status: 'ok' | 'error'; result?: unknown; error?: string }> {
     this.progress = newProgressState();
     pushProgress(this.progress, 'info', '开始回放 YAML…');
@@ -443,6 +540,10 @@ export class AutomationSession {
     try {
       let result: unknown;
       for (const job of splitYamlForMultiTouch(yaml)) {
+        if (job.kind === 'waitRetry') {
+          await this.runWaitWithRestart(agent, job);
+          continue;
+        }
         if (job.kind === 'touch') {
           pushProgress(this.progress, 'info', `多点触控：${job.points.length} 指同时按下`);
           await injectMultiTouchTap(agent, { points: job.points, durationMs: job.durationMs });

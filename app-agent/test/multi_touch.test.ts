@@ -117,6 +117,40 @@ describe('splitYamlForMultiTouch', () => {
     if (last.kind === 'yaml') assert.ok(last.text.includes('sleep: 200'));
   });
 
+  it('识别 aiWaitForRetry：切出 waitRetry 单元并保留 recovery', () => {
+    const yaml = [
+      'tasks:',
+      '  - name: t',
+      '    flow:',
+      '      - sleep: 100',
+      '      - aiWaitForRetry:',
+      '          condition: "进入城市地图"',
+      '          timeout: 180000',
+      '          attempts: 3',
+      '          restart: "com.ea.simcitymobile.huawei"',
+      '          recovery:',
+      '            - sleep: 3000',
+      '      - sleep: 200',
+      '',
+    ].join('\n');
+    const jobs = splitYamlForMultiTouch(yaml);
+    assert.deepEqual(jobs.map((j) => j.kind), ['yaml', 'waitRetry', 'yaml']);
+    const job = jobs[1]!;
+    assert.equal(job.kind, 'waitRetry');
+    if (job.kind === 'waitRetry') {
+      assert.equal(job.condition, '进入城市地图');
+      assert.equal(job.timeout, 180000);
+      assert.equal(job.attempts, 3);
+      assert.equal(job.restart, 'com.ea.simcitymobile.huawei');
+      assert.equal(job.recovery?.length, 1);
+    }
+  });
+
+  it('aiWaitForRetry 缺少 restart 时报错', () => {
+    const yaml = 'tasks:\n  - name: t\n    flow:\n      - aiWaitForRetry:\n          condition: x\n';
+    assert.throws(() => splitYamlForMultiTouch(yaml), /restart/);
+  });
+
   it('不含 multiTouchTap 时原样透传', () => {
     const yaml = 'tasks:\n  - name: t\n    flow:\n      - sleep: 100\n';
     const jobs = splitYamlForMultiTouch(yaml);
